@@ -21,6 +21,14 @@ data OpCode
   | OpMultiply
   | OpDivide
   | OpFactorial
+  | OpEqual
+  | OpGreater
+  | OpLess
+  | OpGreaterEqual
+  | OpLessEqual
+  | OpNot
+  | OpOr
+  | OpAnd
   deriving (Show, Eq, Enum)
 
 isBinaryOp :: OpCode -> Bool
@@ -29,7 +37,14 @@ isBinaryOp op =
     `elem` [ OpAdd,
              OpSubtract,
              OpMultiply,
-             OpDivide
+             OpDivide,
+             OpEqual,
+             OpGreater,
+             OpLess,
+             OpGreaterEqual,
+             OpLessEqual,
+             OpOr,
+             OpAnd
            ]
 
 opcodeToByte :: OpCode -> Byte

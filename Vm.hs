@@ -81,6 +81,10 @@ binaryOp C.OpAdd (Value.DoubleV a) (Value.DoubleV b) = Value.DoubleV (a + b)
 binaryOp C.OpSubtract (Value.DoubleV a) (Value.DoubleV b) = Value.DoubleV (a - b)
 binaryOp C.OpMultiply (Value.DoubleV a) (Value.DoubleV b) = Value.DoubleV (a * b)
 binaryOp C.OpDivide (Value.DoubleV a) (Value.DoubleV b) = Value.DoubleV (a / b)
+binaryOp C.OpGreater (Value.DoubleV a) (Value.DoubleV b) = Value.BoolV (a > b)
+binaryOp C.OpLess (Value.DoubleV a) (Value.DoubleV b) = Value.BoolV (a < b)
+binaryOp C.OpLessEqual (Value.DoubleV a) (Value.DoubleV b) = Value.BoolV (a <= b)
+binaryOp C.OpGreaterEqual (Value.DoubleV a) (Value.DoubleV b) = Value.BoolV (a >= b)
 binaryOp op a b = error $ "Can perform " ++ (show op) ++ " on " ++ (show a) ++ " and " ++ (show b)
 
 binaryInstruction :: C.OpCode -> RunInstruction

@@ -5,7 +5,7 @@ module Value where
 import Foreign
 import GHC.Generics
 
-data Value = DoubleV Double | StringV String
+data Value = DoubleV Double | StringV String | BoolV Bool | NilV
   deriving (Show, Generic)
 
 instance Storable Value where

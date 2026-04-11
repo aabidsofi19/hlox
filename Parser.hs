@@ -26,14 +26,23 @@ bindingPower _ _ = (0, 0)
 -------------------------------------------------
 -- Token → Opcode
 
-tokenToOpCode :: TokenPos -> Lexer.TokenType -> C.OpCode
+tokenToOpCode :: TokenPos -> Lexer.TokenType -> [C.OpCode]
 tokenToOpCode Led tokenType = case tokenType of
-  Lexer.Plus -> C.OpAdd
-  Lexer.Minus -> C.OpSubtract
-  Lexer.Asterisk -> C.OpMultiply
-  Lexer.Slash -> C.OpDivide
+  Lexer.Plus -> [C.OpAdd]
+  Lexer.Minus -> [C.OpSubtract]
+  Lexer.Asterisk -> [C.OpMultiply]
+  Lexer.Slash -> [C.OpDivide]
+  Lexer.Greater -> [C.OpGreater]
+  Lexer.GreaterEqual -> [C.OpGreaterEqual]
+  Lexer.Less -> [C.OpLess]
+  Lexer.LessEqual -> [C.OpLessEqual]
+  Lexer.DoubleEqual -> [C.OpEqual]
+  Lexer.BangEqual -> [C.OpEqual, C.OpNot]
+  Lexer.And -> [C.OpAnd]
+  Lexer.Or -> [C.OpOr]
 tokenToOpCode Nud tokenType = case tokenType of
-  Lexer.Minus -> C.OpNegate
+  Lexer.Minus -> [C.OpNegate]
+  Lexer.Bang -> [C.OpNot]
 
 -------------------------------------------------
 -- Token semantic functions (emit bytecode)
@@ -44,12 +53,18 @@ type RunToken =
   CB.ChunkBuilder ->
   (CB.ChunkBuilder, Lexer.Tokens)
 
-runOperatorToken :: TokenPos -> RunToken
-runOperatorToken tokenPos token@(Lexer.Token {Lexer.tokenType, Lexer.line}) tokens cb =
+binaryOperator :: TokenPos -> RunToken
+binaryOperator tokenPos token@(Lexer.Token {Lexer.tokenType, Lexer.line}) tokens cb =
   let (operandCb, rTokens) =
         parseExpr tokens (snd $ bindingPower tokenPos tokenType) cb
-      cb' = CB.writeOpCode (tokenToOpCode tokenPos tokenType) line operandCb
+      cb' = writeOps (tokenToOpCode tokenPos tokenType) operandCb
    in (cb', rTokens)
+  where
+    writeOps :: [C.OpCode] -> CB.ChunkBuilder -> CB.ChunkBuilder
+    writeOps [] cb = cb
+    writeOps (op : ops) cb =
+      let cb' = CB.writeOpCode op line cb
+       in writeOps ops cb'
 
 -------------------------------------------------
 -- Helpers
@@ -84,6 +99,9 @@ numberLiteral token@(Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.NumberLi
   let value = V.DoubleV (read lexeme :: Double)
    in (CB.writeConstant value line cb, tokens)
 
+constant :: V.Value -> RunToken
+constant value token@(Lexer.Token {Lexer.line}) tokens cb = (CB.writeConstant value line cb, tokens)
+
 -------------------------------------------------
 -- LED handlers
 
@@ -98,20 +116,30 @@ factorial token tokens cb =
 ledMap :: Map.Map Lexer.TokenType RunToken
 ledMap =
   Map.fromList
-    [ (Lexer.Plus, runOperatorToken Led),
-      (Lexer.Minus, runOperatorToken Led),
-      (Lexer.Asterisk, runOperatorToken Led),
-      (Lexer.Slash, runOperatorToken Led),
+    [ (Lexer.Plus, binaryOperator Led),
+      (Lexer.Minus, binaryOperator Led),
+      (Lexer.Asterisk, binaryOperator Led),
+      (Lexer.Slash, binaryOperator Led),
+      (Lexer.Greater, binaryOperator Led),
+      (Lexer.GreaterEqual, binaryOperator Led),
+      (Lexer.Less, binaryOperator Led),
+      (Lexer.LessEqual, binaryOperator Led),
+      (Lexer.DoubleEqual, binaryOperator Led),
+      (Lexer.BangEqual, binaryOperator Led),
       (Lexer.Bang, factorial)
     ]
 
 nudMap :: Map.Map Lexer.TokenType RunToken
 nudMap =
   Map.fromList
-    [ (Lexer.Minus, runOperatorToken Nud),
+    [ (Lexer.Minus, binaryOperator Nud),
+      (Lexer.Bang, binaryOperator Nud),
       (Lexer.LeftParen, grouping),
       (Lexer.StringLiteral, stringLiteral),
-      (Lexer.NumberLiteral, numberLiteral)
+      (Lexer.NumberLiteral, numberLiteral),
+      (Lexer.TRUE, constant (V.BoolV True)),
+      (Lexer.FALSE, constant (V.BoolV False)),
+      (Lexer.Nil, constant V.NilV)
     ]
 
 runTokenNud :: RunToken
