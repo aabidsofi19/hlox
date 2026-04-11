@@ -74,14 +74,14 @@ grouping _ tokens cb =
       tokens'' = consume Lexer.RightParen "Expect ')' after grouping." tokens'
    in (cb', tokens'')
 
-literalToValue :: Lexer.Token -> Value.Value
-literalToValue token@(Lexer.Token {Lexer.tokenType = Lexer.Literal, Lexer.lexeme}) = case literal of
-  NumberV num -> Value.DoubleV num
-  StringV str -> Value.StringV str
+stringLiteral :: RunToken
+stringLiteral token@(Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.StringLiteral, Lexer.line}) tokens cb =
+  let value = V.StringV lexeme
+   in (CB.writeConstant value line cb, tokens)
 
-literal :: RunToken
-literal token@(Lexer.Token {Lexer.tokenType = Lexer.Literal, Lexer.line}) tokens cb =
-  let value = literalToValue token
+numberLiteral :: RunToken
+numberLiteral token@(Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.NumberLiteral, Lexer.line}) tokens cb =
+  let value = V.DoubleV (read lexeme :: Double)
    in (CB.writeConstant value line cb, tokens)
 
 -------------------------------------------------
@@ -110,7 +110,8 @@ nudMap =
   Map.fromList
     [ (Lexer.Minus, runOperatorToken Nud),
       (Lexer.LeftParen, grouping),
-      (Lexer.Literal, literal)
+      (Lexer.StringLiteral, stringLiteral),
+      (Lexer.NumberLiteral, numberLiteral)
     ]
 
 runTokenNud :: RunToken

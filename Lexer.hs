@@ -19,7 +19,8 @@ data TokenType
   | LeftParen
   | RightParen
   | Identifier
-  | Literal
+  | StringLiteral
+  | NumberLiteral
   | If
   | Else
   | Var
@@ -100,12 +101,12 @@ scanTokens code = case scanTokens' code [] 1 [] of
 
 scanTokens' :: Code -> Tokens -> Int -> [String] -> (Tokens, [String])
 scanTokens' [] tokens line errors =
-  ((Token {tokenType = Eof, line = line} : tokens), errors)
+  ((Token {tokenType = Eof, line = line, lexeme = ""} : tokens), errors)
 scanTokens' code tokens line errors =
   case (scanToken code line) of
     -- put an EOF at end and terminate
     (Right (Just token, line, [])) ->
-      ((Token {tokenType = Eof, line = line} : token : tokens), errors)
+      ((Token {tokenType = Eof, line = line, lexeme = ""} : token : tokens), errors)
     -- skip whitespaces, comments, etc
     (Right (Nothing, line, remainingCode)) ->
       scanTokens' remainingCode tokens line errors
@@ -131,7 +132,7 @@ scanIdentifierOrKeyword code line =
 
 scanNumber :: Scanner
 scanNumber code line =
-  emitToken Literal lexeme line remainingCode
+  emitToken NumberLiteral lexeme line remainingCode
   where
     (intPart, afterInt) = span isDigit code
 
@@ -144,7 +145,7 @@ scanNumber code line =
 
 scanString :: Scanner
 scanString ('"' : code) line = case afterTerm of
-  '"' : remainingCode -> emitToken Literal str lines remainingCode
+  '"' : remainingCode -> emitToken StringLiteral str lines remainingCode
   remainingCode -> emitError "Unterminated string" lines remainingCode
   where
     (str, afterTerm) = span (/= '"') code
@@ -154,15 +155,15 @@ scanString _ _ = error "scanString called incorrectly"
 scanToken :: Scanner
 scanToken code line =
   case code of
-    '+' : xs -> emit Plus h line xs
-    '-' : xs -> emit Minush h line xs
-    '*' : xs -> emit Asterisk h line xs
-    '(' : xs -> emit LeftParen h line xs
-    ')' : xs -> emit RightParen h line xs
-    '{' : xs -> emit LeftBrace h line xs
-    '}' : xs -> emit RightBrace h line xs
-    ';' : xs -> emit Semicolon h line xs
-    ',' : xs -> emit Comma h line xs
+    '+' : xs -> emit Plus "+" line xs
+    '-' : xs -> emit Minus "-" line xs
+    '*' : xs -> emit Asterisk "*" line xs
+    '(' : xs -> emit LeftParen "(" line xs
+    ')' : xs -> emit RightParen ")" line xs
+    '{' : xs -> emit LeftBrace "{" line xs
+    '}' : xs -> emit RightBrace "}" line xs
+    ';' : xs -> emit Semicolon ";" line xs
+    ',' : xs -> emit Comma "," line xs
     '=' : '=' : xs -> emit DoubleEqual "==" line xs
     '!' : '=' : xs -> emit BangEqual "!=" line xs
     '>' : '=' : xs -> emit GreaterEqual ">=" line xs
@@ -185,7 +186,6 @@ scanToken code line =
   where
     emit = emitToken
     skip = skipToken
-    h = head code
 
 -- utils
 
