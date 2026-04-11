@@ -1,0 +1,151 @@
+module Parser where
+
+import qualified ChunkBuilder as CB
+import qualified Chunks as C
+import qualified Data.Map as Map
+import qualified Lexer
+import qualified Value as V
+
+data TokenPos = Nud | Led
+
+-------------------------------------------------
+-- Operator Binding Powers (Pratt)
+
+bindingPower :: TokenPos -> Lexer.TokenType -> (Int, Int)
+-- PREFIX
+bindingPower Nud Lexer.Minus = (0, 60)
+-- INFIX
+bindingPower Led Lexer.Plus = (40, 41)
+bindingPower Led Lexer.Minus = (40, 41)
+bindingPower Led Lexer.Asterisk = (50, 51)
+bindingPower Led Lexer.Slash = (50, 51)
+-- POSTFIX
+bindingPower Led Lexer.Bang = (70, 70)
+bindingPower _ _ = (0, 0)
+
+-------------------------------------------------
+-- Token → Opcode
+
+tokenToOpCode :: TokenPos -> Lexer.TokenType -> C.OpCode
+tokenToOpCode Led tokenType = case tokenType of
+  Lexer.Plus -> C.OpAdd
+  Lexer.Minus -> C.OpSubtract
+  Lexer.Asterisk -> C.OpMultiply
+  Lexer.Slash -> C.OpDivide
+tokenToOpCode Nud tokenType = case tokenType of
+  Lexer.Minus -> C.OpNegate
+
+-------------------------------------------------
+-- Token semantic functions (emit bytecode)
+
+type RunToken =
+  Lexer.Token ->
+  Lexer.Tokens ->
+  CB.ChunkBuilder ->
+  (CB.ChunkBuilder, Lexer.Tokens)
+
+runOperatorToken :: TokenPos -> RunToken
+runOperatorToken tokenPos token@(Lexer.Token {Lexer.tokenType, Lexer.line}) tokens cb =
+  let (operandCb, rTokens) =
+        parseExpr tokens (snd $ bindingPower tokenPos tokenType) cb
+      cb' = CB.writeOpCode (tokenToOpCode tokenPos tokenType) line operandCb
+   in (cb', rTokens)
+
+-------------------------------------------------
+-- Helpers
+
+dispatch :: String -> Map.Map Lexer.TokenType RunToken -> RunToken
+dispatch errMsg table token@(Lexer.Token {Lexer.tokenType}) tokens cb =
+  case Map.lookup tokenType table of
+    Just f -> f token tokens cb
+    Nothing -> error $ errMsg ++ show tokenType ++ ">"
+
+consume :: Lexer.TokenType -> String -> Lexer.Tokens -> Lexer.Tokens
+consume tokenType err tokens = case tokens of
+  (token : rest) | Lexer.tokenType token == tokenType -> rest
+  _ -> error err
+
+-------------------------------------------------
+-- NUD handlers
+
+grouping :: RunToken
+grouping _ tokens cb =
+  let (cb', tokens') = parseExpr tokens 0 cb
+      tokens'' = consume Lexer.RightParen "Expect ')' after grouping." tokens'
+   in (cb', tokens'')
+
+literalToValue :: Lexer.Token -> Value.Value
+literalToValue token@(Lexer.Token {Lexer.tokenType = Lexer.Literal, Lexer.lexeme}) = case literal of
+  NumberV num -> Value.DoubleV num
+  StringV str -> Value.StringV str
+
+literal :: RunToken
+literal token@(Lexer.Token {Lexer.tokenType = Lexer.Literal, Lexer.line}) tokens cb =
+  let value = literalToValue token
+   in (CB.writeConstant value line cb, tokens)
+
+-------------------------------------------------
+-- LED handlers
+
+factorial :: RunToken
+factorial token tokens cb =
+  let cb' = CB.writeOpCode C.OpFactorial (Lexer.line token) cb
+   in (cb', tokens)
+
+-------------------------------------------------
+-- Pratt tables
+
+ledMap :: Map.Map Lexer.TokenType RunToken
+ledMap =
+  Map.fromList
+    [ (Lexer.Plus, runOperatorToken Led),
+      (Lexer.Minus, runOperatorToken Led),
+      (Lexer.Asterisk, runOperatorToken Led),
+      (Lexer.Slash, runOperatorToken Led),
+      (Lexer.Bang, factorial)
+    ]
+
+nudMap :: Map.Map Lexer.TokenType RunToken
+nudMap =
+  Map.fromList
+    [ (Lexer.Minus, runOperatorToken Nud),
+      (Lexer.LeftParen, grouping),
+      (Lexer.Literal, literal)
+    ]
+
+runTokenNud :: RunToken
+runTokenNud = dispatch "TokenType < not supported at beginning of expression: " nudMap
+
+runTokenLed :: RunToken
+runTokenLed = dispatch "TokenType < not supported after expression: " ledMap
+
+hasLed :: Lexer.TokenType -> Bool
+hasLed = (`Map.member` ledMap)
+
+-------------------------------------------------
+-- Parse entry
+
+parse :: Lexer.Tokens -> C.Chunk
+parse tokens =
+  CB.buildChunk $
+    CB.writeOpCode C.OpReturn 0 $
+      fst (parseExpr tokens 0 CB.initBuilder)
+
+-------------------------------------------------
+-- Pratt parser loop
+
+parseExpr :: Lexer.Tokens -> Int -> CB.ChunkBuilder -> (CB.ChunkBuilder, Lexer.Tokens)
+parseExpr [] _ cb = (cb, [])
+parseExpr (current : tokens) minBp cb =
+  let (cb', tokens') = runTokenNud current tokens cb
+   in loop tokens' cb'
+  where
+    loop [] cb = (cb, [])
+    loop tokens@(op : tokens') cb
+      | not (hasLed t) = (cb, tokens)
+      | fst (bindingPower Led t) < minBp = (cb, tokens)
+      | otherwise =
+          let (cb', nextTokens) = runTokenLed op tokens' cb
+           in loop nextTokens cb'
+      where
+        t = Lexer.tokenType op
