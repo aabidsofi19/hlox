@@ -4,6 +4,7 @@ import Data.Function ((&))
 import Debug (disassembleChunk)
 import Lexer (scanTokens)
 import qualified Parser
+import System.CPUTime
 import System.Environment (getArgs)
 import System.IO (hFlush, stdout)
 import qualified Value
@@ -24,11 +25,20 @@ prettyPrintErrors title errors = do
 run :: [Char] -> IO ()
 run code =
   do
+    startTime <- getCPUTime
     let compileRes = compile
-    print "Running"
+    vmStartTime <- getCPUTime
+
+    let diff = fromIntegral (vmStartTime - startTime) / (1e9) -- in ms
+    putStrLn $ "CPU time in Compilation: " ++ show diff ++ " ms"
     case compileRes of
       Right chunk -> do
         result <- Vm.interpret chunk
+
+        end <- getCPUTime
+        let diff = fromIntegral (end - vmStartTime) / (1e9) -- in ms
+        putStrLn $ "CPU time in Vm: " ++ show diff ++ " ms"
+
         case result of
           Vm.InterpretDone -> print result
           Vm.InterpretOk -> print result

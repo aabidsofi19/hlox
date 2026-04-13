@@ -8,6 +8,7 @@ import Control.Monad.ST
 import Data.Array.IO
 import Data.Function ((&))
 import Data.IORef
+import qualified Data.Vector.Mutable as MV
 import qualified Debug
 import qualified Value
 
@@ -17,14 +18,14 @@ maxStackSize = 256
 data Vm = Vm
   { chunk :: C.Chunk,
     ipRef :: IORef Int,
-    stack :: IOArray Int Value.Value,
+    stack :: MV.IOVector Value.Value,
     stackTop :: IORef Int
   }
 
 initVm :: C.Chunk -> IO (Vm)
 initVm chunk = do
   ipRef <- newIORef 0
-  stackArr <- newArray (0, maxStackSize) Value.NilV
+  stackArr <- MV.new maxStackSize
   top <- newIORef 0
   pure $ Vm chunk ipRef stackArr top
 
@@ -35,7 +36,7 @@ pushStack value vm = do
   if maxStackSize < top
     then error "Stack Overflow"
     else do
-      writeArray (stack vm) top value
+      MV.write (stack vm) top value
       writeIORef (stackTop vm) (top + 1)
 
 popStack :: Vm -> IO Value.Value
@@ -46,7 +47,7 @@ popStack vm@(Vm {stack}) = do
     then error "Stack underflow"
     else do
       writeIORef (stackTop vm) (top - 1)
-      readArray stack (top - 1)
+      MV.read stack (top - 1)
 
 data InterpreterResult = InterpretDone | InterpretOk | InterpretCompileError | InterpreteRuntimeError
   deriving (Show, Eq)

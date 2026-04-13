@@ -66,8 +66,10 @@ executable hlox
     -- Other library packages from which modules are imported.
     build-depends:
         base ^>=4.19.2.0,
+        vector ^>=0.13.2.0,
         containers,
         random,
+        deepseq ^>=1.5.1.0,
         array ^>=0.5.8.0
 
     -- Directories containing source files.

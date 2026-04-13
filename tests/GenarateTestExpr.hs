@@ -20,7 +20,7 @@ pretty (Bin op l r) =
 
 -- Random helpers
 randomNum :: IO Expr
-randomNum = Num <$> randomRIO (0, 9)
+randomNum = Num <$> randomRIO (0, 1)
 
 randomOp :: IO Op
 randomOp = toEnum <$> randomRIO (0, 3)
@@ -42,7 +42,7 @@ genExprSized n = do
 
 main :: IO ()
 main = do
-  let size = 50000 -- 🔥 change this to make HUGE expressions
+  let size = 500000 -- 🔥 change this to make HUGE expressions
   expr <- genExprSized size
   writeFile "expressions.txt" ((pretty expr) ++ ";")
 

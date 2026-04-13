@@ -1,3 +1,4 @@
+{-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE OverloadedRecordDot #-}
 
 module ChunkBuilder where
@@ -11,14 +12,15 @@ import qualified Value
 
 -- Chunk Builder
 data ChunkBuilder = ChunkBuilder
-  { code :: [Chunks.Byte],
-    lineNumbers :: [Chunks.LineNo],
-    constants :: [Value.Value]
+  { code :: ![Chunks.Byte],
+    lineNumbers :: ![Chunks.LineNo],
+    constants :: ![Value.Value],
+    constantsIdx :: !Int
   }
   deriving (Show)
 
 initBuilder :: ChunkBuilder
-initBuilder = ChunkBuilder {code = [], constants = [], lineNumbers = []}
+initBuilder = ChunkBuilder {code = [], constants = [], lineNumbers = [], constantsIdx = 0}
 
 writeByte :: Chunks.Byte -> Chunks.LineNo -> ChunkBuilder -> ChunkBuilder
 writeByte byte lineNo chunk@(ChunkBuilder {lineNumbers, code}) = chunk {code = code', lineNumbers = lines'}
@@ -27,9 +29,10 @@ writeByte byte lineNo chunk@(ChunkBuilder {lineNumbers, code}) = chunk {code = c
     code' = byte : code
 
 addConstant :: Value.Value -> ChunkBuilder -> (ChunkBuilder, Int)
-addConstant val builder@(ChunkBuilder {constants}) =
-  let constants' = val : constants
-   in (builder {constants = constants'}, length constants)
+addConstant !val builder@(ChunkBuilder {constants, constantsIdx}) =
+  let !constants' = val : constants
+      !idx = constantsIdx
+   in (builder {constants = constants', constantsIdx = constantsIdx + 1}, idx)
 
 writeOpCode :: Chunks.OpCode -> Chunks.LineNo -> ChunkBuilder -> ChunkBuilder
 writeOpCode opcode line builder =
@@ -47,4 +50,5 @@ buildChunk (ChunkBuilder {constants, lineNumbers, code}) =
   let constants' = A.listArray (0, (length constants) - 1) (reverse constants)
       lines' = UA.listArray (0, (length lineNumbers) - 1) (reverse lineNumbers)
       code' = UA.listArray (0, (length code) - 1) (reverse code)
-   in Chunks.Chunk {Chunks.lineNumbers = lines', Chunks.constants = constants', Chunks.code = code'}
+      chunk = Chunks.Chunk {Chunks.lineNumbers = lines', Chunks.constants = constants', Chunks.code = code'}
+   in chunk
