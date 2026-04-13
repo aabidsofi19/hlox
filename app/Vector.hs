@@ -45,11 +45,21 @@ unsafePtr :: Vector a -> Ptr a
 unsafePtr = arr
 
 -- get an item at an index
-at :: (Storable a) => Vector a -> Int -> IO (a)
-at vector@(Vector arr size _) index
-  | index < 0 = at vector (size + index)
+! :: (Storable a) => Vector a -> Int ->  a
+! vector@(Vector arr size _) index
+  | index < 0 = ! vector (size + index)
   | index >= (size) = error "IndexError: vector index out of bounds"
-  | otherwise = do peekElemOff arr index
+  | otherwise = do unsafePerformIO (peekElemOff arr index)
+
+
+-- update an item at an index
+writeAt :: Storable a => Vector a -> Int -> a -> IO ()
+writeAt (Vector arr size _) i val = do
+  let !idx = if i < 0 then size + i else i
+  if idx < 0 || idx >= size
+     then error "IndexError: vector index out of bounds"
+     else pokeElemOff arr idx val
+
 
 instance Show (Vector a) where
   show v =

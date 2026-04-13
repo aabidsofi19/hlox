@@ -1,0 +1,176 @@
+-- stack
+
+module Vm where
+
+import qualified Chunks as C
+import Control.Monad
+import Control.Monad.ST
+import Data.Array.IO
+import Data.Function ((&))
+import Data.IORef
+import qualified Debug
+import qualified Value
+
+maxStackSize :: Int
+maxStackSize = 256
+
+data Vm = Vm
+  { chunk :: C.Chunk,
+    ipRef :: IORef Int,
+    stack :: IOArray Int Value.Value,
+    stackTop :: IORef Int
+  }
+
+initVm :: C.Chunk -> IO (Vm)
+initVm chunk = do
+  ipRef <- newIORef 0
+  stackArr <- newArray (0, maxStackSize) Value.NilV
+  top <- newIORef 0
+  pure $ Vm chunk ipRef stackArr top
+
+pushStack :: Value.Value -> Vm -> IO ()
+pushStack value vm = do
+  top <- readIORef (stackTop vm)
+
+  if maxStackSize < top
+    then error "Stack Overflow"
+    else do
+      writeArray (stack vm) top value
+      writeIORef (stackTop vm) (top + 1)
+
+popStack :: Vm -> IO Value.Value
+popStack vm@(Vm {stack}) = do
+  top <- readIORef (stackTop vm)
+
+  if top == 0
+    then error "Stack underflow"
+    else do
+      writeIORef (stackTop vm) (top - 1)
+      readArray stack (top - 1)
+
+data InterpreterResult = InterpretDone | InterpretOk | InterpretCompileError | InterpreteRuntimeError
+  deriving (Show, Eq)
+
+interpret :: C.Chunk -> IO InterpreterResult
+interpret ch = do
+  vm <- initVm ch
+  run vm
+
+run :: Vm -> IO InterpreterResult
+run vm = do
+  ip <- readIORef (ipRef vm)
+  op <- readOpCode vm
+  -- top <- readIORef (stackTop vm)
+
+  -- Debug.debug $ Debug.debugStack (stack vm) (top - 1)
+  -- Debug.debug $ Debug.disassembleInstruction (chunk vm) ip
+
+  res <- runInstruction op vm
+  case res of
+    InterpretOk -> run vm
+    InterpretDone -> pure InterpretOk
+    _ -> pure res
+
+readByte :: Vm -> IO C.Byte
+readByte vm = do
+  ip <- readIORef (ipRef vm)
+  let byte = C.getByte (chunk vm) ip
+  writeIORef (ipRef vm) (ip + 1)
+  pure byte
+
+readOpCode :: Vm -> IO C.OpCode
+readOpCode vm = do
+  byte <- readByte vm
+  pure (C.byteToOpcode byte)
+
+type RunInstruction = Vm -> IO InterpreterResult
+
+constantInstruction :: RunInstruction
+constantInstruction vm = do
+  cIndx <- readByte vm
+  let value = C.getConst (chunk vm) (fromIntegral cIndx)
+  pushStack value vm
+  pure InterpretOk
+
+binaryInstruction :: C.OpCode -> RunInstruction
+binaryInstruction opcode vm = do
+  right <- popStack vm
+  left <- popStack vm
+  let res = binaryOp opcode left right
+  pushStack res vm
+  pure InterpretOk
+
+unaryInstruction :: C.OpCode -> RunInstruction
+unaryInstruction opcode vm = do
+  right <- popStack vm
+  let res = unaryOp opcode right
+  pushStack res vm
+  pure InterpretOk
+
+negationInstruction :: RunInstruction
+negationInstruction vm = do
+  val <- popStack vm
+  let negated = negateVal val
+  pushStack negated vm
+  pure InterpretOk
+
+factorialInstruction :: RunInstruction
+factorialInstruction vm = do
+  arg <- popStack vm
+  let res = factorialVal arg
+  pushStack res vm
+  pure InterpretOk
+
+returnInstruction :: RunInstruction
+returnInstruction vm = do
+  val <- popStack vm
+  putStrLn $ "Return " ++ (show val)
+  pure InterpretDone
+
+runInstruction :: C.OpCode -> Vm -> IO InterpreterResult
+runInstruction op vm = case op of
+  C.OpReturn -> returnInstruction vm
+  C.OpConstant -> constantInstruction vm
+  C.OpNegate -> negationInstruction vm
+  C.OpFactorial -> factorialInstruction vm
+  op | C.isBinaryOp op -> binaryInstruction op vm
+  C.OpNot -> unaryInstruction op vm
+  _ -> do
+    putStrLn $ "Unknown op " ++ (show op)
+    pure InterpretOk
+
+negateVal :: Value.Value -> Value.Value
+negateVal (Value.DoubleV v) = Value.DoubleV (-v)
+negateVal val = error $ typeError "Cant negate value of type" ++ (show val)
+
+factorial :: Double -> Double
+factorial 0 = 1
+factorial v = v * (factorial (v - 1))
+
+factorialVal :: Value.Value -> Value.Value
+factorialVal (Value.DoubleV v) = Value.DoubleV (factorial v)
+factorialVal val = error $ typeError "Cant compute factorial for type" ++ (show val)
+
+--
+
+--
+binaryOp :: C.OpCode -> Value.Value -> Value.Value -> Value.Value
+binaryOp C.OpAdd (Value.DoubleV a) (Value.DoubleV b) = Value.DoubleV (a + b)
+binaryOp C.OpSubtract (Value.DoubleV a) (Value.DoubleV b) = Value.DoubleV (a - b)
+binaryOp C.OpMultiply (Value.DoubleV a) (Value.DoubleV b) = Value.DoubleV (a * b)
+binaryOp C.OpDivide (Value.DoubleV a) (Value.DoubleV b) = Value.DoubleV (a / b)
+binaryOp C.OpGreater (Value.DoubleV a) (Value.DoubleV b) = Value.BoolV (a > b)
+binaryOp C.OpLess (Value.DoubleV a) (Value.DoubleV b) = Value.BoolV (a < b)
+binaryOp C.OpLessEqual (Value.DoubleV a) (Value.DoubleV b) = Value.BoolV (a <= b)
+binaryOp C.OpGreaterEqual (Value.DoubleV a) (Value.DoubleV b) = Value.BoolV (a >= b)
+binaryOp C.OpEqual a b = Value.BoolV (a == b)
+binaryOp op a b = error $ typeError "Cant perform " ++ (show op) ++ " on " ++ (show a) ++ " and " ++ (show b)
+
+unaryOp :: C.OpCode -> Value.Value -> Value.Value
+unaryOp C.OpNot a = Value.BoolV (not (Value.isTruthy a))
+unaryOp op a = error $ typeError "Cant perform " ++ (show op) ++ " on " ++ (show a)
+
+-- errors
+
+typeError :: String -> String
+typeError msg = "TypeError: " ++ msg

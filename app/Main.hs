@@ -9,22 +9,39 @@ import System.IO (hFlush, stdout)
 import qualified Value
 import qualified Vm
 
+prettyPrintErrors :: String -> [String] -> IO ()
+prettyPrintErrors title errors = do
+  putStrLn title
+
+  printErrors errors
+  where
+    printErrors :: [String] -> IO ()
+    printErrors [] = pure ()
+    printErrors (err : xs) = do
+      putStrLn err
+      printErrors xs
+
 run :: [Char] -> IO ()
 run code =
-  let scanResult = scanTokens code
-   in case scanResult of
-        Right tokens -> do
-          putStrLn "Parsed Code "
-          print tokens
-          putStrLn "Emitting ByteCode"
-          let chunk = Parser.parse tokens
-          disassembleChunk chunk "disassembled chunk"
-          putStrLn "Running code"
-          result <- Vm.interpret chunk
-          print result
-        Left errors -> do
-          putStrLn "== Syntax Errors =="
-          print errors
+  do
+    let compileRes = compile
+    print "Running"
+    case compileRes of
+      Right chunk -> do
+        result <- Vm.interpret chunk
+        case result of
+          Vm.InterpretDone -> print result
+          Vm.InterpretOk -> print result
+          _ -> do
+            disassembleChunk chunk "disassembled chunk"
+            print result
+      Left errors -> do
+        prettyPrintErrors "" errors
+  where
+    compile = do
+      tokens <- scanTokens code
+      chunk <- Parser.parse tokens
+      pure chunk
 
 repl :: IO ()
 repl = do

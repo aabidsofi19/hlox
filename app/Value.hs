@@ -6,7 +6,12 @@ import Foreign
 import GHC.Generics
 
 data Value = DoubleV Double | StringV String | BoolV Bool | NilV
-  deriving (Show, Generic)
+  deriving (Show, Generic, Eq)
+
+isTruthy :: Value -> Bool
+isTruthy NilV = False
+isTruthy (BoolV b) = b
+isTruthy _ = True
 
 instance Storable Value where
   sizeOf _ = sizeOf (undefined :: Double)

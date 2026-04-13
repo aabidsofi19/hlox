@@ -8,6 +8,12 @@ import qualified Value as V
 
 data TokenPos = Nud | Led
 
+type SyntaxError = String
+
+type SyntaxErrors = [SyntaxError]
+
+type ParseResult = (CB.ChunkBuilder, Lexer.Tokens, SyntaxErrors)
+
 -------------------------------------------------
 -- Operator Binding Powers (Pratt)
 
@@ -51,14 +57,14 @@ type RunToken =
   Lexer.Token ->
   Lexer.Tokens ->
   CB.ChunkBuilder ->
-  (CB.ChunkBuilder, Lexer.Tokens)
+  ParseResult
 
 binaryOperator :: TokenPos -> RunToken
 binaryOperator tokenPos token@(Lexer.Token {Lexer.tokenType, Lexer.line}) tokens cb =
-  let (operandCb, rTokens) =
-        parseExpr tokens (snd $ bindingPower tokenPos tokenType) cb
+  let (operandCb, rTokens, errs) =
+        parseExpr tokens (snd $ bindingPower tokenPos tokenType) [] cb
       cb' = writeOps (tokenToOpCode tokenPos tokenType) operandCb
-   in (cb', rTokens)
+   in (cb', rTokens, errs)
   where
     writeOps :: [C.OpCode] -> CB.ChunkBuilder -> CB.ChunkBuilder
     writeOps [] cb = cb
@@ -69,38 +75,56 @@ binaryOperator tokenPos token@(Lexer.Token {Lexer.tokenType, Lexer.line}) tokens
 -------------------------------------------------
 -- Helpers
 
-dispatch :: String -> Map.Map Lexer.TokenType RunToken -> RunToken
+operatorPosSyntaxError :: TokenPos -> Lexer.Token -> String
+operatorPosSyntaxError tokenPos token@(Lexer.Token {Lexer.tokenType, Lexer.line}) =
+  "SyntaxError: at line [" ++ (show line) ++ "] Cant use " ++ (show tokenType) ++ posMsg
+  where
+    posMsg = case tokenPos of
+      Nud -> " at the start of expression"
+      Led -> " after an expression"
+
+syntaxError :: Int -> String -> String
+syntaxError line msg =
+  "SyntaxError:  " ++ lineMsg ++ msg
+  where
+    lineMsg = if line == 0 then "at the end " else ("at line [" ++ (show line) ++ "] ")
+
+dispatch :: (Lexer.Token -> String) -> Map.Map Lexer.TokenType RunToken -> RunToken
 dispatch errMsg table token@(Lexer.Token {Lexer.tokenType}) tokens cb =
   case Map.lookup tokenType table of
     Just f -> f token tokens cb
-    Nothing -> error $ errMsg ++ show tokenType ++ ">"
+    -- Nothing -> error $ errMsg ++ show tokenType ++ ">"
+    Nothing -> (cb, tokens, [errMsg token])
 
-consume :: Lexer.TokenType -> String -> Lexer.Tokens -> Lexer.Tokens
-consume tokenType err tokens = case tokens of
-  (token : rest) | Lexer.tokenType token == tokenType -> rest
-  _ -> error err
+consume :: Lexer.TokenType -> String -> Lexer.Tokens -> Either SyntaxError Lexer.Tokens
+consume tokenType msg tokens = case tokens of
+  (token : rest) | Lexer.tokenType token == tokenType -> Right rest
+  [] -> Left (syntaxError 0 msg)
+  (token : _) -> Left (syntaxError (Lexer.line token) msg)
 
 -------------------------------------------------
 -- NUD handlers
 
 grouping :: RunToken
 grouping _ tokens cb =
-  let (cb', tokens') = parseExpr tokens 0 cb
-      tokens'' = consume Lexer.RightParen "Expect ')' after grouping." tokens'
-   in (cb', tokens'')
+  let (cb', tokens', errs') = parseExpr tokens 0 [] cb
+      tokensRes = consume Lexer.RightParen "Expect ')' after grouping." tokens'
+   in case tokensRes of
+        Right tokens'' -> (cb', tokens'', errs')
+        Left msg -> (cb', tokens', msg : errs')
 
 stringLiteral :: RunToken
 stringLiteral token@(Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.StringLiteral, Lexer.line}) tokens cb =
   let value = V.StringV lexeme
-   in (CB.writeConstant value line cb, tokens)
+   in (CB.writeConstant value line cb, tokens, [])
 
 numberLiteral :: RunToken
 numberLiteral token@(Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.NumberLiteral, Lexer.line}) tokens cb =
   let value = V.DoubleV (read lexeme :: Double)
-   in (CB.writeConstant value line cb, tokens)
+   in (CB.writeConstant value line cb, tokens, [])
 
 constant :: V.Value -> RunToken
-constant value token@(Lexer.Token {Lexer.line}) tokens cb = (CB.writeConstant value line cb, tokens)
+constant value token@(Lexer.Token {Lexer.line}) tokens cb = (CB.writeConstant value line cb, tokens, [])
 
 -------------------------------------------------
 -- LED handlers
@@ -108,7 +132,7 @@ constant value token@(Lexer.Token {Lexer.line}) tokens cb = (CB.writeConstant va
 factorial :: RunToken
 factorial token tokens cb =
   let cb' = CB.writeOpCode C.OpFactorial (Lexer.line token) cb
-   in (cb', tokens)
+   in (cb', tokens, [])
 
 -------------------------------------------------
 -- Pratt tables
@@ -143,10 +167,10 @@ nudMap =
     ]
 
 runTokenNud :: RunToken
-runTokenNud = dispatch "TokenType < not supported at beginning of expression: " nudMap
+runTokenNud = dispatch (operatorPosSyntaxError Nud) nudMap
 
 runTokenLed :: RunToken
-runTokenLed = dispatch "TokenType < not supported after expression: " ledMap
+runTokenLed = dispatch (operatorPosSyntaxError Led) ledMap
 
 hasLed :: Lexer.TokenType -> Bool
 hasLed = (`Map.member` ledMap)
@@ -154,27 +178,29 @@ hasLed = (`Map.member` ledMap)
 -------------------------------------------------
 -- Parse entry
 
-parse :: Lexer.Tokens -> C.Chunk
+parse :: Lexer.Tokens -> Either SyntaxErrors C.Chunk
 parse tokens =
-  CB.buildChunk $
-    CB.writeOpCode C.OpReturn 0 $
-      fst (parseExpr tokens 0 CB.initBuilder)
+  let parseResult = parseExpr tokens 0 [] CB.initBuilder
+   in case parseResult of
+        (cb, _, []) -> Right (CB.buildChunk $ CB.writeOpCode C.OpReturn 0 cb)
+        (_, _, errs) -> Left errs
 
 -------------------------------------------------
 -- Pratt parser loop
 
-parseExpr :: Lexer.Tokens -> Int -> CB.ChunkBuilder -> (CB.ChunkBuilder, Lexer.Tokens)
-parseExpr [] _ cb = (cb, [])
-parseExpr (current : tokens) minBp cb =
-  let (cb', tokens') = runTokenNud current tokens cb
-   in loop tokens' cb'
+parseExpr :: Lexer.Tokens -> Int -> SyntaxErrors -> CB.ChunkBuilder -> ParseResult
+parseExpr [] _ errs cb = (cb, [], errs)
+parseExpr (current : tokens) minBp errs cb =
+  let (cb', tokens', errs') = runTokenNud current tokens cb
+   in loop tokens' (errs ++ errs') cb'
   where
-    loop [] cb = (cb, [])
-    loop tokens@(op : tokens') cb
-      | not (hasLed t) = (cb, tokens)
-      | fst (bindingPower Led t) < minBp = (cb, tokens)
+    loop :: Lexer.Tokens -> SyntaxErrors -> CB.ChunkBuilder -> ParseResult
+    loop [] errs cb = (cb, [], errs)
+    loop tokens@(op : tokens') errs cb
+      | not (hasLed t) = (cb, tokens, errs)
+      | fst (bindingPower Led t) < minBp = (cb, tokens, [])
       | otherwise =
-          let (cb', nextTokens) = runTokenLed op tokens' cb
-           in loop nextTokens cb'
+          let (cb', nextTokens, errs') = runTokenLed op tokens' cb
+           in loop nextTokens (errs ++ errs') cb'
       where
         t = Lexer.tokenType op
