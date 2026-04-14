@@ -2,7 +2,7 @@ module Chunks where
 
 import qualified Data.Array as A
 import qualified Data.Array.Unboxed as UA
-import qualified Data.Vector.Storable as SV
+import qualified Data.Vector as V
 import Data.Word
 import qualified Value
 
@@ -55,12 +55,12 @@ byteToOpcode b = toEnum (fromIntegral b)
 data Chunk = Chunk
   { code :: UA.Array Int Byte,
     lineNumbers :: UA.UArray Int LineNo,
-    constants :: SV.Vector Value.Value
+    constants :: V.Vector Value.Value
   }
   deriving (Show)
 
 initChunk :: Chunk
-initChunk = Chunk {code = UA.listArray (0, 0) [], lineNumbers = UA.listArray (0, 0) [], constants = SV.fromList []}
+initChunk = Chunk {code = UA.listArray (0, 0) [], lineNumbers = UA.listArray (0, 0) [], constants = V.fromList []}
 
 getLineNo :: Chunk -> Int -> LineNo
 getLineNo (Chunk {lineNumbers}) codeOffset = lineNumbers UA.! codeOffset
@@ -70,7 +70,7 @@ getByte (Chunk {code}) offset = code UA.! offset
 
 -- Read in VM loop — pure, no monad needed  , 0 (1)
 getConst :: Chunk -> Int -> Value.Value
-getConst (Chunk {constants}) i = constants SV.! i
+getConst (Chunk {constants}) i = constants V.! i
 
 --- for debuggine
 evaluateChunk :: Chunk -> IO ()

@@ -7,7 +7,7 @@ import qualified Chunks
 import Data.Array as A
 import Data.Array.Unboxed as UA
 import Data.Function ((&))
-import qualified Data.Vector.Storable as SV
+import qualified Data.Vector as V
 import Data.Word
 import qualified Value
 
@@ -48,7 +48,7 @@ writeConstant value line builder =
 -- freeze when done compiling
 buildChunk :: ChunkBuilder -> Chunks.Chunk
 buildChunk (ChunkBuilder {constants, lineNumbers, code}) =
-  let constants' = SV.fromList (reverse constants)
+  let constants' = V.fromList (reverse constants)
       lines' = UA.listArray (0, (length lineNumbers) - 1) (reverse lineNumbers)
       code' = UA.listArray (0, (length code) - 1) (reverse code)
       chunk = Chunks.Chunk {Chunks.lineNumbers = lines', Chunks.constants = constants', Chunks.code = code'}

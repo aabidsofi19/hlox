@@ -16,7 +16,7 @@ Return DoubleV NaN
 CPU time in Vm: 301.189128 ms
 InterpretOk
 
-## Storable vector for stack
+## Storable Mutable vector for stack
 lox/build/hlox/hlox [Objects changed]
 221
 1500002
@@ -25,5 +25,20 @@ Return DoubleV NaN
 CPU time in Vm: 115.464715 ms
 InterpretOk
 
+## Storable vector for constants ( downgrade)
+ux/ghc-9.8.4/hlox-0.1.0.0/x/hlox/build/hlox/hlox [Objects changed]
+221
+1500002
+CPU time in Compilation: 1168.853422 ms
+Return DoubleV NaN
+CPU time in Vm: 342.97759 ms
+InterpretOk
 
-
+## Vector for  constants
+❯ time cabal run hlox expressions.txt
+221
+1500002
+CPU time in Compilation: 1162.663227 ms
+Return DoubleV NaN
+CPU time in Vm: 89.675637 ms
+InterpretOk
