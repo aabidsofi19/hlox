@@ -4,6 +4,7 @@ import Chunks as C
 import Data.Array as A
 import qualified Data.Array.IO as IA
 import Data.Array.Unboxed as UA
+import qualified Data.Vector.Storable as SV
 import Text.Printf
 import qualified Value
 
@@ -36,7 +37,7 @@ type DisassembleInstruction = C.Chunk -> Int -> OpCode -> IO (Int)
 disassembleConstantInstruction :: DisassembleInstruction
 disassembleConstantInstruction chunk@(C.Chunk {code, lineNumbers, constants}) offset op@(C.OpConstant) = do
   let cIndex = code UA.! (offset + 1)
-  let value = constants A.! (fromIntegral cIndex)
+  let value = constants SV.! (fromIntegral cIndex)
   (printf "%-16s   <%s>\n" (show op) (show value))
   return (offset + 2)
 

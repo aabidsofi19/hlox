@@ -1,11 +1,10 @@
-{-# LANGUAGE OverloadedRecordDot #-}
-
 module Chunks where
 
-import Data.Array as A
-import Data.Array.Unboxed as UA
+import qualified Data.Array as A
+import qualified Data.Array.Unboxed as UA
+import qualified Data.Vector.Storable as SV
 import Data.Word
-import Value as Value
+import qualified Value
 
 type LineNo = Int
 
@@ -56,12 +55,12 @@ byteToOpcode b = toEnum (fromIntegral b)
 data Chunk = Chunk
   { code :: UA.Array Int Byte,
     lineNumbers :: UA.UArray Int LineNo,
-    constants :: A.Array Int Value.Value
+    constants :: SV.Vector Value.Value
   }
   deriving (Show)
 
 initChunk :: Chunk
-initChunk = Chunk {code = UA.listArray (0, 0) [], lineNumbers = UA.listArray (0, 0) [], constants = A.listArray (0, 0) []}
+initChunk = Chunk {code = UA.listArray (0, 0) [], lineNumbers = UA.listArray (0, 0) [], constants = SV.fromList []}
 
 getLineNo :: Chunk -> Int -> LineNo
 getLineNo (Chunk {lineNumbers}) codeOffset = lineNumbers UA.! codeOffset
@@ -70,5 +69,14 @@ getByte :: Chunk -> Int -> Byte
 getByte (Chunk {code}) offset = code UA.! offset
 
 -- Read in VM loop — pure, no monad needed  , 0 (1)
-getConst :: Chunk -> Int -> Value
-getConst (Chunk {constants}) i = constants A.! i
+getConst :: Chunk -> Int -> Value.Value
+getConst (Chunk {constants}) i = constants SV.! i
+
+--- for debuggine
+evaluateChunk :: Chunk -> IO ()
+evaluateChunk chunk = do
+  let sumC = sum (UA.elems (code chunk))
+  let sumL = sum (UA.elems (lineNumbers chunk))
+
+  print sumC
+  print sumL

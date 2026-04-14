@@ -1,227 +1,316 @@
-	Mon Apr 13 17:45 2026 Time and Allocation Profiling Report  (Final)
+	Tue Apr 14 20:11 2026 Time and Allocation Profiling Report  (Final)
 
 	   hlox +RTS -p -s -RTS ./expressions.txt
 
-	total time  =        1.47 secs   (1472 ticks @ 1000 us, 1 processor)
-	total alloc = 1,765,896,016 bytes  (excludes profiling overheads)
+	total time  =        2.21 secs   (2214 ticks @ 1000 us, 1 processor)
+	total alloc = 4,025,879,992 bytes  (excludes profiling overheads)
 
 COST CENTRE              MODULE       SRC                                 %time %alloc
 
-parseExpr.loop           Parser       app/Parser.hs:(198,5)-(206,30)        9.0    7.0
-parseExpr                Parser       app/Parser.hs:(192,1)-(206,30)        8.6    5.4
-dispatch                 Parser       app/Parser.hs:(93,1)-(97,43)          5.2    1.4
-scanTokens               Lexer        app/Lexer.hs:(98,1)-(100,28)          5.1    2.7
-buildChunk.constants'    ChunkBuilder app/ChunkBuilder.hs:50:7-78           4.8    0.9
-buildChunk.code'         ChunkBuilder app/ChunkBuilder.hs:52:7-64           4.4    2.7
-getByte                  Chunks       app/Chunks.hs:70:1-48                 4.0    0.0
-scanToken                Lexer        app/Lexer.hs:(156,1)-(188,20)         3.7    2.7
-scanTokens'              Lexer        app/Lexer.hs:(103,1)-(116,93)         3.6    4.1
-hasLed                   Parser       app/Parser.hs:176:1-30                3.5    0.0
-numberLiteral            Parser       app/Parser.hs:(122,1)-(124,50)        3.0    2.3
-readByte                 Vm           app/Vm.hs:(75,1)-(79,11)              2.9    3.4
-grouping                 Parser       app/Parser.hs:(109,1)-(114,47)        2.7    0.0
-binaryOperator.errs      Parser       app/Parser.hs:(64,7)-(65,70)          2.4    0.0
-binaryOperator.writeOps  Parser       app/Parser.hs:(70,5)-(73,26)          2.3    0.0
-binaryOperator.operandCb Parser       app/Parser.hs:(64,7)-(65,70)          2.2    0.0
-binaryOp                 Vm           app/Vm.hs:(158,1)-(167,109)           2.1    1.8
-nudMap                   Parser       app/Parser.hs:(157,1)-(167,5)         2.0    4.3
-constantInstruction      Vm           app/Vm.hs:(89,1)-(93,18)              1.8    1.6
-readOpCode               Vm           app/Vm.hs:(82,1)-(84,28)              1.7    1.8
-run                      Vm           app/Vm.hs:(60,1)-(72,17)              1.6    1.8
-writeByte                ChunkBuilder app/ChunkBuilder.hs:(26,1)-(29,23)    1.6    7.5
-readByte.byte            Vm           app/Vm.hs:77:7-36                     1.5    0.0
-scanNumber.(...)         Lexer        app/Lexer.hs:137:5-43                 1.5    3.6
-tokenType                Lexer        app/Lexer.hs:50:5-13                  1.4    0.0
-scanNumber               Lexer        app/Lexer.hs:(134,1)-(144,30)         1.4    5.4
-binaryOperator           Parser       app/Parser.hs:(63,1)-(73,26)          1.2    5.4
-pushStack                Vm           app/Vm.hs:(32,1)-(39,40)              1.1    0.9
-scanToken.emit           Lexer        app/Lexer.hs:187:5-20                 1.1    8.2
-runFile                  Main         app/Main.hs:(56,1)-(58,10)            1.0    6.8
-binaryInstruction        Vm           app/Vm.hs:(96,1)-(101,18)             1.0    3.2
-runInstruction           Vm           app/Vm.hs:(131,1)-(140,20)            0.8    1.1
-writeOpCode              ChunkBuilder app/ChunkBuilder.hs:(38,1)-(39,53)    0.8    1.8
-binaryOperator.(...)     Parser       app/Parser.hs:(64,7)-(65,70)          0.7    1.8
-scanToken.skip           Lexer        app/Lexer.hs:188:5-20                 0.7    2.7
-writeConstant.\          ChunkBuilder app/ChunkBuilder.hs:45:21-55          0.6    1.1
-addConstant              ChunkBuilder app/ChunkBuilder.hs:(32,1)-(35,78)    0.5    2.9
+numberLiteral.value      Parser       app/Parser.hs:123:7-47               21.9   41.9
+parseExpr                Parser       app/Parser.hs:(192,1)-(206,30)        5.2    2.4
+parseExpr.loop           Parser       app/Parser.hs:(198,5)-(206,30)        5.1    3.1
+scanTokens               Lexer        app/Lexer.hs:(98,1)-(100,28)          3.4    1.2
+buildChunk.lines'        ChunkBuilder app/ChunkBuilder.hs:52:7-79           2.8    1.2
+buildChunk.code'         ChunkBuilder app/ChunkBuilder.hs:53:7-64           2.8    1.2
+scanToken                Lexer        app/Lexer.hs:(156,1)-(188,20)         2.7    1.2
+buildChunk.constants'    ChunkBuilder app/ChunkBuilder.hs:51:7-50           2.6    1.4
+numberLiteral            Parser       app/Parser.hs:(122,1)-(124,50)        2.4    1.0
+hasLed                   Parser       app/Parser.hs:176:1-30                2.4    0.0
+pokeByteOff              Value        app/Value.hs:84:10-23                 2.3    3.0
+pokeElemOff              Value        app/Value.hs:84:10-23                 2.3    1.5
+grouping                 Parser       app/Parser.hs:(109,1)-(114,47)        2.3    0.0
+poke                     Value        app/Value.hs:(101,3)-(112,47)         2.0    0.9
+dispatch                 Parser       app/Parser.hs:(93,1)-(97,43)          2.0    0.6
+scanTokens'              Lexer        app/Lexer.hs:(103,1)-(116,93)         2.0    1.8
+readByte                 Vm           app/Vm.hs:(73,1)-(77,11)              1.8    1.5
+readOpCode               Vm           app/Vm.hs:(80,1)-(82,28)              1.7    0.8
+scanNumber               Lexer        app/Lexer.hs:(134,1)-(144,30)         1.7    2.4
+binaryOperator.errs      Parser       app/Parser.hs:(64,7)-(65,70)          1.7    0.0
+nudMap                   Parser       app/Parser.hs:(157,1)-(167,5)         1.5    1.9
+pushStack                Vm           app/Vm.hs:(30,1)-(37,40)              1.4    0.8
+peek                     Value        app/Value.hs:(89,3)-(99,23)           1.4    1.2
+binaryOperator.writeOps  Parser       app/Parser.hs:(70,5)-(73,26)          1.3    0.0
+run                      Vm           app/Vm.hs:(58,1)-(70,17)              1.3    0.8
+popStack                 Vm           app/Vm.hs:(40,1)-(47,30)              1.2    1.2
+binaryOperator.operandCb Parser       app/Parser.hs:(64,7)-(65,70)          1.2    0.0
+peekElemOff              Value        app/Value.hs:84:10-23                 1.2    1.5
+peekByteOff              Value        app/Value.hs:84:10-23                 1.2    2.4
+evaluateChunk.sumC       Chunks       app/Chunks.hs:78:7-40                 1.1    0.0
+binaryInstruction        Vm           app/Vm.hs:(94,1)-(99,18)              1.1    1.4
+writeByte                ChunkBuilder app/ChunkBuilder.hs:(27,1)-(30,23)    1.1    3.3
+scanToken.emit           Lexer        app/Lexer.hs:187:5-20                 1.1    3.6
+scanNumber.(...)         Lexer        app/Lexer.hs:137:5-43                 1.0    1.6
+binaryOperator           Parser       app/Parser.hs:(63,1)-(73,26)          0.8    2.4
+runFile                  Main         app/Main.hs:(68,1)-(70,10)            0.5    3.0
+scanToken.skip           Lexer        app/Lexer.hs:188:5-20                 0.4    1.2
+addConstant              ChunkBuilder app/ChunkBuilder.hs:(33,1)-(36,78)    0.1    1.3
 
 
-                                                                                                                          individual      inherited
-COST CENTRE                                 MODULE                  SRC                                no.     entries  %time %alloc   %time %alloc
+                                                                                                                                                        individual      inherited
+COST CENTRE                                 MODULE                            SRC                                                    no.     entries  %time %alloc   %time %alloc
 
-MAIN                                        MAIN                    <built-in>                         182           0    0.0    0.0   100.0  100.0
- CAF                                        GHC.Conc.Signal         <entire-module>                    311           0    0.0    0.0     0.0    0.0
- CAF                                        GHC.IO.Encoding         <entire-module>                    275           0    0.0    0.0     0.0    0.0
- CAF                                        GHC.IO.Encoding.Iconv   <entire-module>                    273           0    0.0    0.0     0.0    0.0
- CAF                                        GHC.IO.Exception        <entire-module>                    267           0    0.0    0.0     0.0    0.0
- CAF                                        GHC.IO.FD               <entire-module>                    266           0    0.0    0.0     0.0    0.0
- CAF                                        GHC.IO.Handle.FD        <entire-module>                    264           0    0.0    0.0     0.0    0.0
- CAF                                        GHC.IO.Handle.Internals <entire-module>                    263           0    0.0    0.0     0.0    0.0
- CAF                                        GHC.Weak.Finalize       <entire-module>                    230           0    0.0    0.0     0.0    0.0
- CAF                                        Value                   <entire-module>                    196           0    0.0    0.0     0.0    0.0
-  show                                      Value                   app/Value.hs:9:13-16               506           1    0.0    0.0     0.0    0.0
- CAF                                        Chunks                  <entire-module>                    194           0    0.0    0.0     0.0    0.0
-  opcodeToByte                              Chunks                  app/Chunks.hs:51:1-38              478           1    0.0    0.0     0.0    0.0
- CAF                                        ChunkBuilder            <entire-module>                    192           0    0.0    0.0     0.0    0.0
-  initBuilder                               ChunkBuilder            app/ChunkBuilder.hs:23:1-90        448           1    0.0    0.0     0.0    0.0
-  writeConstant                             ChunkBuilder            app/ChunkBuilder.hs:(42,1)-(45,56) 476           0    0.0    0.0     0.0    0.0
-   writeOpCode                              ChunkBuilder            app/ChunkBuilder.hs:(38,1)-(39,53) 477           0    0.0    0.0     0.0    0.0
-    opcodeToByte                            Chunks                  app/Chunks.hs:51:1-38              479           0    0.0    0.0     0.0    0.0
-     fromEnum                               Chunks                  app/Chunks.hs:32:23-26             480           1    0.0    0.0     0.0    0.0
- CAF                                        Parser                  <entire-module>                    191           0    0.0    0.0     0.0    0.0
-  hasLed                                    Parser                  app/Parser.hs:176:1-30             401           1    0.0    0.0     0.0    0.0
-  ledMap                                    Parser                  app/Parser.hs:(141,1)-(154,5)      405           1    0.0    0.0     0.0    0.0
-   compare                                  Lexer                   app/Lexer.hs:47:23-25              408          19    0.0    0.0     0.0    0.0
-   >=                                       Lexer                   app/Lexer.hs:47:23-25              406           5    0.0    0.0     0.0    0.0
-    <                                       Lexer                   app/Lexer.hs:47:23-25              407           5    0.0    0.0     0.0    0.0
-  nudMap                                    Parser                  app/Parser.hs:(157,1)-(167,5)      391           1    0.0    0.0     0.0    0.0
-   >=                                       Lexer                   app/Lexer.hs:47:23-25              392           7    0.0    0.0     0.0    0.0
-    <                                       Lexer                   app/Lexer.hs:47:23-25              393           7    0.0    0.0     0.0    0.0
-  runTokenLed                               Parser                  app/Parser.hs:173:1-58             412           1    0.0    0.0     0.0    0.0
-  runTokenNud                               Parser                  app/Parser.hs:170:1-58             388           1    0.0    0.0     0.0    0.0
-  numberLiteral                             Parser                  app/Parser.hs:(122,1)-(124,50)     518           0    0.0    0.0     0.0    0.0
-   numberLiteral.value                      Parser                  app/Parser.hs:123:7-47             519           0    0.0    0.0     0.0    0.0
-  parse                                     Parser                  app/Parser.hs:(182,1)-(186,33)     499           0    0.0    0.0     0.0    0.0
-   writeOpCode                              ChunkBuilder            app/ChunkBuilder.hs:(38,1)-(39,53) 500           0    0.0    0.0     0.0    0.0
-    opcodeToByte                            Chunks                  app/Chunks.hs:51:1-38              501           0    0.0    0.0     0.0    0.0
-     fromEnum                               Chunks                  app/Chunks.hs:32:23-26             502           1    0.0    0.0     0.0    0.0
- CAF                                        Vm                      <entire-module>                    190           0    0.0    0.0     0.0    0.0
-  maxStackSize                              Vm                      app/Vm.hs:15:1-18                  433           1    0.0    0.0     0.0    0.0
-  show                                      Vm                      app/Vm.hs:52:13-16                 522           1    0.0    0.0     0.0    0.0
-  initVm                                    Vm                      app/Vm.hs:(25,1)-(29,36)           432           0    0.0    0.0     0.0    0.0
- CAF                                        Main                    <entire-module>                    189           0    0.0    0.0     0.0    0.0
-  main                                      Main                    app/Main.hs:(87,1)-(100,40)        364           1    0.0    0.0     0.0    0.0
-  run                                       Main                    app/Main.hs:(25,1)-(44,16)         368           0    0.0    0.0     0.0    0.0
-   show                                     Vm                      app/Vm.hs:52:13-16                 523           0    0.0    0.0     0.0    0.0
-    showsPrec                               Vm                      app/Vm.hs:52:13-16                 524           1    0.0    0.0     0.0    0.0
- main                                       Main                    app/Main.hs:(87,1)-(100,40)        365           0    0.0    0.0   100.0  100.0
-  runFile                                   Main                    app/Main.hs:(56,1)-(58,10)         366           1    1.0    6.8   100.0  100.0
-   run                                      Main                    app/Main.hs:(25,1)-(44,16)         367           1    0.0    0.0    99.0   93.1
-    interpret                               Vm                      app/Vm.hs:(55,1)-(57,8)            430           1    0.0    0.0    20.0   16.5
-     run                                    Vm                      app/Vm.hs:(60,1)-(72,17)           434     1000002    1.6    1.8    20.0   16.5
-      ipRef                                 Vm                      app/Vm.hs:19:5-9                   435     1000002    0.0    0.0     0.0    0.0
-      readOpCode                            Vm                      app/Vm.hs:(82,1)-(84,28)           436     1000002    1.7    1.8     7.6    4.1
-       byteToOpcode                         Chunks                  app/Chunks.hs:54:1-40              481     1000002    0.2    0.0     0.4    0.0
-        toEnum                              Chunks                  app/Chunks.hs:32:23-26             482     1000002    0.2    0.0     0.2    0.0
-       readByte                             Vm                      app/Vm.hs:(75,1)-(79,11)           437     1000002    2.0    2.3     5.5    2.3
-        ipRef                               Vm                      app/Vm.hs:19:5-9                   438     2000004    0.0    0.0     0.0    0.0
-        readByte.byte                       Vm                      app/Vm.hs:77:7-36                  440     1000002    0.6    0.0     3.5    0.0
-         chunk                              Vm                      app/Vm.hs:18:5-9                   441     1000002    0.0    0.0     0.0    0.0
-         getByte                            Chunks                  app/Chunks.hs:70:1-48              475     1000002    2.9    0.0     2.9    0.0
-      runInstruction                        Vm                      app/Vm.hs:(131,1)-(140,20)         439     1000002    0.8    1.1    10.7   10.6
-       constantInstruction                  Vm                      app/Vm.hs:(89,1)-(93,18)           483      500001    1.8    1.6     5.4    3.2
-        constantInstruction.value           Vm                      app/Vm.hs:91:7-56                  514      500001    0.0    0.0     0.1    0.0
-         chunk                              Vm                      app/Vm.hs:18:5-9                   515      500001    0.0    0.0     0.0    0.0
-         getConst                           Chunks                  app/Chunks.hs:74:1-48              517      500001    0.1    0.0     0.1    0.0
-        pushStack                           Vm                      app/Vm.hs:(32,1)-(39,40)           486      500001    0.6    0.5     0.6    0.5
-         stackTop                           Vm                      app/Vm.hs:21:5-12                  487     1000002    0.0    0.0     0.0    0.0
-         stack                              Vm                      app/Vm.hs:20:5-9                   488      500001    0.0    0.0     0.0    0.0
-        readByte                            Vm                      app/Vm.hs:(75,1)-(79,11)           484      500001    0.9    1.1     2.9    1.1
-         ipRef                              Vm                      app/Vm.hs:19:5-9                   485     1000002    0.0    0.0     0.0    0.0
-         readByte.byte                      Vm                      app/Vm.hs:77:7-36                  511      500001    0.9    0.0     2.0    0.0
-          chunk                             Vm                      app/Vm.hs:18:5-9                   512      500001    0.0    0.0     0.0    0.0
-          getByte                           Chunks                  app/Chunks.hs:70:1-48              513      500001    1.2    0.0     1.2    0.0
-       binaryInstruction                    Vm                      app/Vm.hs:(96,1)-(101,18)          493      500000    1.0    3.2     4.4    6.3
-        popStack                            Vm                      app/Vm.hs:(42,1)-(49,31)           494     1000000    0.7    0.9     0.7    0.9
-         stackTop                           Vm                      app/Vm.hs:21:5-12                  495     2000000    0.0    0.0     0.0    0.0
-        binaryInstruction.res               Vm                      app/Vm.hs:99:7-38                  509      500000    0.1    0.0     2.2    1.8
-         binaryOp                           Vm                      app/Vm.hs:(158,1)-(167,109)        510      500000    2.1    1.8     2.1    1.8
-        pushStack                           Vm                      app/Vm.hs:(32,1)-(39,40)           496      500000    0.5    0.5     0.5    0.5
-         stackTop                           Vm                      app/Vm.hs:21:5-12                  497     1000000    0.0    0.0     0.0    0.0
-         stack                              Vm                      app/Vm.hs:20:5-9                   498      500000    0.0    0.0     0.0    0.0
-       isBinaryOp                           Chunks                  app/Chunks.hs:(35,1)-(48,12)       491      500000    0.1    0.0     0.1    0.0
-        ==                                  Chunks                  app/Chunks.hs:32:19-20             492      500000    0.0    0.0     0.0    0.0
-       returnInstruction                    Vm                      app/Vm.hs:(125,1)-(128,20)         503           1    0.0    0.0     0.0    0.0
-        popStack                            Vm                      app/Vm.hs:(42,1)-(49,31)           504           1    0.0    0.0     0.0    0.0
-         stackTop                           Vm                      app/Vm.hs:21:5-12                  505           2    0.0    0.0     0.0    0.0
-        show                                Value                   app/Value.hs:9:13-16               507           0    0.0    0.0     0.0    0.0
-         showsPrec                          Value                   app/Value.hs:9:13-16               508           1    0.0    0.0     0.0    0.0
-     initVm                                 Vm                      app/Vm.hs:(25,1)-(29,36)           431           1    0.0    0.0     0.0    0.0
-    run.compile                             Main                    app/Main.hs:(41,5)-(44,16)         370           1    0.0    0.0    79.1   76.6
-     parse                                  Parser                  app/Parser.hs:(182,1)-(186,33)     384           1    0.0    0.0    61.5   46.5
-      buildChunk                            ChunkBuilder            app/ChunkBuilder.hs:(49,1)-(54,11) 472           1    0.0    0.0     9.2    3.6
-       buildChunk.chunk                     ChunkBuilder            app/ChunkBuilder.hs:53:7-108       473           1    0.0    0.0     0.0    0.0
-       buildChunk.code'                     ChunkBuilder            app/ChunkBuilder.hs:52:7-64        474           1    4.4    2.7     4.4    2.7
-       buildChunk.constants'                ChunkBuilder            app/ChunkBuilder.hs:50:7-78        516           1    4.8    0.9     4.8    0.9
-      parse.parseResult                     Parser                  app/Parser.hs:183:7-56             385           1    0.0    0.0    52.3   42.9
-       parseExpr                            Parser                  app/Parser.hs:(192,1)-(206,30)     386     1000001    8.6    5.4    52.3   42.9
-        parseExpr.loop                      Parser                  app/Parser.hs:(198,5)-(206,30)     400     1500001    9.0    7.0    27.9   19.3
-         parseExpr.loop.t                   Parser                  app/Parser.hs:206:9-30             403     1500001    0.7    0.0     2.0    0.0
-          tokenType                         Lexer                   app/Lexer.hs:50:5-13               404     1500001    1.4    0.0     1.4    0.0
-         bindingPower                       Parser                  app/Parser.hs:(22,1)-(30,25)       410      500000    0.0    0.0     0.0    0.0
-         parseExpr.loop.(...)               Parser                  app/Parser.hs:203:15-66            411      500000    0.0    0.0    13.2   12.2
-          runTokenLed                       Parser                  app/Parser.hs:173:1-58             413           0    0.2    0.0    13.2   12.2
-           dispatch                         Parser                  app/Parser.hs:(93,1)-(97,43)       414      500000    1.6    0.5    13.0   12.2
-            compare                         Lexer                   app/Lexer.hs:47:23-25              415     1124459    0.0    0.0     0.0    0.0
-            ledMap                          Parser                  app/Parser.hs:(141,1)-(154,5)      416           0    0.3    0.9    11.4   11.8
-             binaryOperator                 Parser                  app/Parser.hs:(63,1)-(73,26)       417      500000    1.2    5.4    11.1   10.9
-              binaryOperator.(...)          Parser                  app/Parser.hs:(64,7)-(65,70)       420      500000    0.7    1.8     0.7    1.8
-              binaryOperator.cb'            Parser                  app/Parser.hs:66:7-65              462      500000    0.1    0.0     4.2    3.6
-               binaryOperator.writeOps      Parser                  app/Parser.hs:(70,5)-(73,26)       464     1000000    2.3    0.0     4.1    3.6
-                binaryOperator.writeOps.cb' Parser                  app/Parser.hs:72:11-41             465      500000    0.0    0.0     1.8    3.6
-                 writeOpCode                ChunkBuilder            app/ChunkBuilder.hs:(38,1)-(39,53) 466      500000    0.5    0.7     1.8    3.6
-                  writeByte                 ChunkBuilder            app/ChunkBuilder.hs:(26,1)-(29,23) 467      500000    0.7    2.5     0.7    2.5
-                   writeByte.code'          ChunkBuilder            app/ChunkBuilder.hs:29:5-23        468      500000    0.0    0.0     0.0    0.0
-                   writeByte.lines'         ChunkBuilder            app/ChunkBuilder.hs:28:5-33        469      500000    0.0    0.0     0.0    0.0
-                  opcodeToByte              Chunks                  app/Chunks.hs:51:1-38              489           0    0.4    0.5     0.5    0.5
-                   fromEnum                 Chunks                  app/Chunks.hs:32:23-26             490      500000    0.1    0.0     0.1    0.0
-               tokenToOpCode                Parser                  app/Parser.hs:(36,1)-(51,25)       463      500000    0.1    0.0     0.1    0.0
-              binaryOperator.errs           Parser                  app/Parser.hs:(64,7)-(65,70)       429      500000    2.4    0.0     2.4    0.0
-              binaryOperator.operandCb      Parser                  app/Parser.hs:(64,7)-(65,70)       447      500000    2.2    0.0     2.2    0.0
-              binaryOperator.rTokens        Parser                  app/Parser.hs:(64,7)-(65,70)       419      500000    0.3    0.0     0.3    0.0
-         parseExpr.loop.cb'                 Parser                  app/Parser.hs:203:15-66            446      500000    0.0    0.0     0.0    0.0
-         parseExpr.loop.errs'               Parser                  app/Parser.hs:203:15-66            428      500000    0.0    0.0     0.0    0.0
-         parseExpr.loop.nextTokens          Parser                  app/Parser.hs:203:15-66            418      500000    0.0    0.0     0.0    0.0
-         hasLed                             Parser                  app/Parser.hs:176:1-30             402           0    3.5    0.0     3.6    0.0
-          compare                           Lexer                   app/Lexer.hs:47:23-25              409     5124463    0.1    0.0     0.1    0.0
-        parseExpr.(...)                     Parser                  app/Parser.hs:194:7-59             387     1000001    0.3    0.0    15.8   18.2
-         runTokenNud                        Parser                  app/Parser.hs:170:1-58             389           0    0.3    0.0    15.4   18.2
-          dispatch                          Parser                  app/Parser.hs:(93,1)-(97,43)       390     1000001    3.6    0.9    15.1   18.2
-           compare                          Lexer                   app/Lexer.hs:47:23-25              394     3000003    0.0    0.0     0.0    0.0
-           nudMap                           Parser                  app/Parser.hs:(157,1)-(167,5)      395           0    2.0    4.3    11.5   17.3
-            numberLiteral                   Parser                  app/Parser.hs:(122,1)-(124,50)     398      500001    3.0    2.3     5.8   12.5
-             numberLiteral.value            Parser                  app/Parser.hs:123:7-47             449      500001    0.0    0.0     0.0    0.0
-             writeConstant                  ChunkBuilder            app/ChunkBuilder.hs:(42,1)-(45,56) 450      500001    0.5    0.0     2.9   10.2
-              addConstant                   ChunkBuilder            app/ChunkBuilder.hs:(32,1)-(35,78) 451      500001    0.5    2.9     0.5    2.9
-               addConstant.constants'       ChunkBuilder            app/ChunkBuilder.hs:33:7-35        457      500001    0.0    0.0     0.0    0.0
-               addConstant.idx              ChunkBuilder            app/ChunkBuilder.hs:34:7-25        456      500001    0.0    0.0     0.0    0.0
-              writeConstant.\               ChunkBuilder            app/ChunkBuilder.hs:45:21-55       458      500001    0.6    1.1     0.9    3.6
-               writeByte                    ChunkBuilder            app/ChunkBuilder.hs:(26,1)-(29,23) 459      500001    0.3    2.5     0.3    2.5
-                writeByte.code'             ChunkBuilder            app/ChunkBuilder.hs:29:5-23        460      500001    0.0    0.0     0.0    0.0
-                writeByte.lines'            ChunkBuilder            app/ChunkBuilder.hs:28:5-33        461      500001    0.0    0.0     0.0    0.0
-              writeOpCode                   ChunkBuilder            app/ChunkBuilder.hs:(38,1)-(39,53) 452      500001    0.3    1.1     1.0    3.6
-               writeByte                    ChunkBuilder            app/ChunkBuilder.hs:(26,1)-(29,23) 453      500001    0.7    2.5     0.7    2.5
-                writeByte.code'             ChunkBuilder            app/ChunkBuilder.hs:29:5-23        454      500001    0.0    0.0     0.0    0.0
-                writeByte.lines'            ChunkBuilder            app/ChunkBuilder.hs:28:5-33        455      500001    0.0    0.0     0.0    0.0
-            grouping                        Parser                  app/Parser.hs:(109,1)-(114,47)     396      500000    2.7    0.0     3.7    0.5
-             grouping.(...)                 Parser                  app/Parser.hs:110:7-54             397      500000    0.2    0.0     0.2    0.0
-             grouping.cb'                   Parser                  app/Parser.hs:110:7-54             445      500000    0.0    0.0     0.0    0.0
-             grouping.errs'                 Parser                  app/Parser.hs:110:7-54             427      500000    0.0    0.0     0.0    0.0
-             grouping.tokens'               Parser                  app/Parser.hs:110:7-54             421      500000    0.0    0.0     0.0    0.0
-             grouping.tokensRes             Parser                  app/Parser.hs:111:7-79             422      500000    0.1    0.0     0.7    0.5
-              consume                       Parser                  app/Parser.hs:(100,1)-(103,58)     423      500000    0.6    0.5     0.7    0.5
-               ==                           Lexer                   app/Lexer.hs:47:19-20              425      500000    0.0    0.0     0.0    0.0
-               tokenType                    Lexer                   app/Lexer.hs:50:5-13               424      500000    0.1    0.0     0.1    0.0
-        parseExpr.cb'                       Parser                  app/Parser.hs:194:7-59             444     1000001    0.0    0.0     0.0    0.0
-        parseExpr.errs'                     Parser                  app/Parser.hs:194:7-59             426     1000001    0.0    0.0     0.0    0.0
-        parseExpr.tokens'                   Parser                  app/Parser.hs:194:7-59             399     1000001    0.0    0.0     0.0    0.0
-      writeOpCode                           ChunkBuilder            app/ChunkBuilder.hs:(38,1)-(39,53) 442           1    0.0    0.0     0.0    0.0
-       writeByte                            ChunkBuilder            app/ChunkBuilder.hs:(26,1)-(29,23) 443           1    0.0    0.0     0.0    0.0
-        writeByte.code'                     ChunkBuilder            app/ChunkBuilder.hs:29:5-23        470           1    0.0    0.0     0.0    0.0
-        writeByte.lines'                    ChunkBuilder            app/ChunkBuilder.hs:28:5-33        471           1    0.0    0.0     0.0    0.0
-     scanTokens                             Lexer                   app/Lexer.hs:(98,1)-(100,28)       371           1    5.1    2.7    17.5   30.1
-      scanTokens'                           Lexer                   app/Lexer.hs:(103,1)-(116,93)      372     3000002    3.6    4.1    12.4   27.4
-       scanToken                            Lexer                   app/Lexer.hs:(156,1)-(188,20)      373     3000002    3.7    2.7     8.8   23.3
-        scanToken.emit                      Lexer                   app/Lexer.hs:187:5-20              374     1500001    1.1    8.2     1.1    8.2
-         emitToken                          Lexer                   app/Lexer.hs:(66,1)-(67,86)        375     1500001    0.0    0.0     0.0    0.0
-        scanToken.skip                      Lexer                   app/Lexer.hs:188:5-20              382     1000000    0.7    2.7     0.7    2.7
-         skipToken                          Lexer                   app/Lexer.hs:(70,1)-(71,29)        383     1000000    0.0    0.0     0.0    0.0
-        scanNumber                          Lexer                   app/Lexer.hs:(134,1)-(144,30)      376      500001    1.4    5.4     3.4    9.7
-         emitToken                          Lexer                   app/Lexer.hs:(66,1)-(67,86)        377      500001    0.0    0.0     0.0    0.0
-         scanNumber.(...)                   Lexer                   app/Lexer.hs:(139,5)-(144,30)      381      500001    0.3    0.7     0.3    0.7
-         scanNumber.(...)                   Lexer                   app/Lexer.hs:137:5-43              379      500001    1.5    3.6     1.5    3.6
-         scanNumber.afterInt                Lexer                   app/Lexer.hs:137:5-43              380      500001    0.0    0.0     0.0    0.0
-         scanNumber.remainingCode           Lexer                   app/Lexer.hs:(139,5)-(144,30)      378      500001    0.2    0.0     0.2    0.0
-         scanNumber.intPart                 Lexer                   app/Lexer.hs:137:5-43              521         256    0.0    0.0     0.0    0.0
-         scanNumber.lexeme                  Lexer                   app/Lexer.hs:(139,5)-(144,30)      520         256    0.0    0.0     0.0    0.0
-    run.compileRes                          Main                    app/Main.hs:27:9-28                369           1    0.0    0.0     0.0    0.0
+MAIN                                        MAIN                              <built-in>                                             221           0    0.0    0.0   100.0  100.0
+ CAF                                        GHC.Conc.Signal                   <entire-module>                                        383           0    0.0    0.0     0.0    0.0
+ CAF                                        GHC.Float                         <entire-module>                                        360           0    0.0    0.0     0.0    0.0
+ CAF                                        GHC.IO.Encoding                   <entire-module>                                        347           0    0.0    0.0     0.0    0.0
+ CAF                                        GHC.IO.Encoding.Iconv             <entire-module>                                        345           0    0.0    0.0     0.0    0.0
+ CAF                                        GHC.IO.Exception                  <entire-module>                                        339           0    0.0    0.0     0.0    0.0
+ CAF                                        GHC.IO.FD                         <entire-module>                                        338           0    0.0    0.0     0.0    0.0
+ CAF                                        GHC.IO.Handle.FD                  <entire-module>                                        336           0    0.0    0.0     0.0    0.0
+ CAF                                        GHC.IO.Handle.Internals           <entire-module>                                        335           0    0.0    0.0     0.0    0.0
+ CAF                                        GHC.Weak.Finalize                 <entire-module>                                        302           0    0.0    0.0     0.0    0.0
+ CAF                                        Value                             <entire-module>                                        250           0    0.0    0.0     0.0    0.0
+  (...)                                     Value                             app/Value.hs:75:1-54                                   570           1    0.0    0.0     0.0    0.0
+   fieldBounds                              Value                             app/Value.hs:(55,1)-(58,20)                            571           1    0.0    0.0     0.0    0.0
+    fieldBounds.end                         Value                             app/Value.hs:57:7-34                                   572           1    0.0    0.0     0.0    0.0
+    fieldBounds.offsetV                     Value                             app/Value.hs:56:7-48                                   573           1    0.0    0.0     0.0    0.0
+     alignUp                                Value                             app/Value.hs:(25,1)-(26,44)                            574           1    0.0    0.0     0.0    0.0
+  (...)                                     Value                             app/Value.hs:76:1-88                                   565           1    0.0    0.0     0.0    0.0
+   unionBounds                              Value                             app/Value.hs:(67,1)-(71,45)                            566           1    0.0    0.0     0.0    0.0
+    unionBounds.(...)                       Value                             app/Value.hs:68:7-54                                   576           1    0.0    0.0     0.0    0.0
+     computeUnion                           Value                             app/Value.hs:(61,1)-(64,33)                            577           1    0.0    0.0     0.0    0.0
+      computeUnion.alignmentUnion           Value                             app/Value.hs:63:7-56                                   578           1    0.0    0.0     0.0    0.0
+       storableAlign                        Value                             app/Value.hs:(40,1)-(41,28)                            579           2    0.0    0.0     0.0    0.0
+      computeUnion.sizeUnion                Value                             app/Value.hs:62:7-50                                   584           1    0.0    0.0     0.0    0.0
+       storableSize                         Value                             app/Value.hs:(36,1)-(37,25)                            585           2    0.0    0.0     0.0    0.0
+    unionBounds.alignmentUnion              Value                             app/Value.hs:68:7-54                                   575           1    0.0    0.0     0.0    0.0
+    unionBounds.end                         Value                             app/Value.hs:70:7-29                                   567           1    0.0    0.0     0.0    0.0
+    unionBounds.sizeUnion                   Value                             app/Value.hs:68:7-54                                   583           1    0.0    0.0     0.0    0.0
+    unionBounds.start                       Value                             app/Value.hs:69:7-43                                   568           1    0.0    0.0     0.0    0.0
+     alignUp                                Value                             app/Value.hs:(25,1)-(26,44)                            582           1    0.0    0.0     0.0    0.0
+  alignmentPayload                          Value                             app/Value.hs:76:1-88                                   587           1    0.0    0.0     0.0    0.0
+  endPayload                                Value                             app/Value.hs:76:1-88                                   564           1    0.0    0.0     0.0    0.0
+  endTag                                    Value                             app/Value.hs:75:1-54                                   569           1    0.0    0.0     0.0    0.0
+  offestPayload                             Value                             app/Value.hs:76:1-88                                   632           1    0.0    0.0     0.0    0.0
+  offsetTag                                 Value                             app/Value.hs:75:1-54                                   629           1    0.0    0.0     0.0    0.0
+  peekByteOff                               Value                             app/Value.hs:84:10-23                                  642           1    0.0    0.0     0.0    0.0
+  peekElemOff                               Value                             app/Value.hs:84:10-23                                  640           1    0.0    0.0     0.0    0.0
+  pokeByteOff                               Value                             app/Value.hs:84:10-23                                  610           1    0.0    0.0     0.0    0.0
+  pokeElemOff                               Value                             app/Value.hs:84:10-23                                  608           1    0.0    0.0     0.0    0.0
+  show                                      Value                             app/Value.hs:14:13-16                                  682           1    0.0    0.0     0.0    0.0
+  sizeValue                                 Value                             app/Value.hs:(81,1)-(82,32)                            563           1    0.0    0.0     0.0    0.0
+   alignUp                                  Value                             app/Value.hs:(25,1)-(26,44)                            588           1    0.0    0.0     0.0    0.0
+  stBool                                    Value                             app/Value.hs:47:1-35                                   581           1    0.0    0.0     0.0    0.0
+  stDouble                                  Value                             app/Value.hs:50:1-39                                   580           1    0.0    0.0     0.0    0.0
+  structAlign                               Value                             app/Value.hs:(77,1)-(80,20)                            586           1    0.0    0.0     0.0    0.0
+ CAF                                        Chunks                            <entire-module>                                        248           0    0.0    0.0     0.0    0.0
+  opcodeToByte                              Chunks                            app/Chunks.hs:50:1-38                                  545           1    0.0    0.0     0.0    0.0
+ CAF                                        ChunkBuilder                      <entire-module>                                        246           0    0.0    0.0     0.0    0.0
+  initBuilder                               ChunkBuilder                      app/ChunkBuilder.hs:24:1-90                            516           1    0.0    0.0     0.0    0.0
+  writeConstant                             ChunkBuilder                      app/ChunkBuilder.hs:(43,1)-(46,56)                     543           0    0.0    0.0     0.0    0.0
+   writeOpCode                              ChunkBuilder                      app/ChunkBuilder.hs:(39,1)-(40,53)                     544           0    0.0    0.0     0.0    0.0
+    opcodeToByte                            Chunks                            app/Chunks.hs:50:1-38                                  546           0    0.0    0.0     0.0    0.0
+     fromEnum                               Chunks                            app/Chunks.hs:31:23-26                                 547           1    0.0    0.0     0.0    0.0
+ CAF                                        Parser                            <entire-module>                                        245           0    0.0    0.0     0.0    0.0
+  hasLed                                    Parser                            app/Parser.hs:176:1-30                                 478           1    0.0    0.0     0.0    0.0
+  ledMap                                    Parser                            app/Parser.hs:(141,1)-(154,5)                          482           1    0.0    0.0     0.0    0.0
+   compare                                  Lexer                             app/Lexer.hs:47:23-25                                  485          19    0.0    0.0     0.0    0.0
+   >=                                       Lexer                             app/Lexer.hs:47:23-25                                  483           5    0.0    0.0     0.0    0.0
+    <                                       Lexer                             app/Lexer.hs:47:23-25                                  484           5    0.0    0.0     0.0    0.0
+  nudMap                                    Parser                            app/Parser.hs:(157,1)-(167,5)                          468           1    0.0    0.0     0.0    0.0
+   >=                                       Lexer                             app/Lexer.hs:47:23-25                                  469           6    0.0    0.0     0.0    0.0
+    <                                       Lexer                             app/Lexer.hs:47:23-25                                  470           6    0.0    0.0     0.0    0.0
+  runTokenLed                               Parser                            app/Parser.hs:173:1-58                                 489           1    0.0    0.0     0.0    0.0
+  runTokenNud                               Parser                            app/Parser.hs:170:1-58                                 465           1    0.0    0.0     0.0    0.0
+  numberLiteral                             Parser                            app/Parser.hs:(122,1)-(124,50)                         633           0    0.0    0.0     0.0    0.0
+   numberLiteral.value                      Parser                            app/Parser.hs:123:7-47                                 634           0    0.0    0.0     0.0    0.0
+  parse                                     Parser                            app/Parser.hs:(182,1)-(186,33)                         550           0    0.0    0.0     0.0    0.0
+   writeOpCode                              ChunkBuilder                      app/ChunkBuilder.hs:(39,1)-(40,53)                     551           0    0.0    0.0     0.0    0.0
+    opcodeToByte                            Chunks                            app/Chunks.hs:50:1-38                                  552           0    0.0    0.0     0.0    0.0
+     fromEnum                               Chunks                            app/Chunks.hs:31:23-26                                 553           1    0.0    0.0     0.0    0.0
+ CAF                                        Vm                                <entire-module>                                        244           0    0.0    0.0     0.0    0.0
+  maxStackSize                              Vm                                app/Vm.hs:13:1-18                                      561           1    0.0    0.0     0.0    0.0
+  show                                      Vm                                app/Vm.hs:50:13-16                                     687           1    0.0    0.0     0.0    0.0
+  initVm                                    Vm                                app/Vm.hs:(23,1)-(27,36)                               560           0    0.0    0.0     0.0    0.0
+   sizeOf                                   Value                             app/Value.hs:85:3-22                                   562           1    0.0    0.0     0.0    0.0
+ CAF                                        Main                              <entire-module>                                        243           0    0.0    0.0     0.0    0.0
+  main                                      Main                              app/Main.hs:(99,1)-(112,40)                            442           1    0.0    0.0     0.0    0.0
+  run                                       Main                              app/Main.hs:(27,1)-(56,16)                             686           0    0.0    0.0     0.0    0.0
+   show                                     Vm                                app/Vm.hs:50:13-16                                     688           0    0.0    0.0     0.0    0.0
+    showsPrec                               Vm                                app/Vm.hs:50:13-16                                     689           1    0.0    0.0     0.0    0.0
+ main                                       Main                              app/Main.hs:(99,1)-(112,40)                            443           0    0.0    0.0   100.0  100.0
+  runFile                                   Main                              app/Main.hs:(68,1)-(70,10)                             444           1    0.5    3.0   100.0  100.0
+   run                                      Main                              app/Main.hs:(27,1)-(56,16)                             445           1    0.0    0.0    99.5   97.0
+    evaluateChunk                           Chunks                            app/Chunks.hs:(77,1)-(82,12)                           507           1    0.0    0.0     1.2    0.0
+     evaluateChunk.sumC                     Chunks                            app/Chunks.hs:78:7-40                                  508           1    1.1    0.0     1.1    0.0
+      code                                  Chunks                            app/Chunks.hs:56:5-8                                   509           1    0.0    0.0     0.0    0.0
+     evaluateChunk.sumL                     Chunks                            app/Chunks.hs:79:7-47                                  554           1    0.0    0.0     0.0    0.0
+      lineNumbers                           Chunks                            app/Chunks.hs:57:5-15                                  555           1    0.0    0.0     0.0    0.0
+    interpret                               Vm                                app/Vm.hs:(53,1)-(55,8)                                558           1    0.0    0.0    20.4   17.5
+     run                                    Vm                                app/Vm.hs:(58,1)-(70,17)                               591     1000002    1.3    0.8    20.4   17.5
+      ipRef                                 Vm                                app/Vm.hs:17:5-9                                       592     1000002    0.0    0.0     0.0    0.0
+      readOpCode                            Vm                                app/Vm.hs:(80,1)-(82,28)                               593     1000002    1.7    0.8     3.6    1.8
+       byteToOpcode                         Chunks                            app/Chunks.hs:53:1-40                                  600     1000002    0.1    0.0     0.1    0.0
+        toEnum                              Chunks                            app/Chunks.hs:31:23-26                                 601     1000002    0.0    0.0     0.0    0.0
+       readByte                             Vm                                app/Vm.hs:(73,1)-(77,11)                               594     1000002    1.4    1.0     1.7    1.0
+        ipRef                               Vm                                app/Vm.hs:17:5-9                                       595     2000004    0.0    0.0     0.0    0.0
+        readByte.byte                       Vm                                app/Vm.hs:75:7-36                                      597     1000002    0.3    0.0     0.3    0.0
+         chunk                              Vm                                app/Vm.hs:16:5-9                                       598     1000002    0.0    0.0     0.0    0.0
+         getByte                            Chunks                            app/Chunks.hs:69:1-48                                  599     1000002    0.0    0.0     0.0    0.0
+      runInstruction                        Vm                                app/Vm.hs:(129,1)-(138,20)                             596     1000002    0.9    0.5    15.5   14.9
+       constantInstruction                  Vm                                app/Vm.hs:(87,1)-(91,18)                               602      500001    0.7    0.7     5.8    5.5
+        constantInstruction.value           Vm                                app/Vm.hs:89:7-56                                      616      500001    0.1    0.0     1.6    2.1
+         chunk                              Vm                                app/Vm.hs:16:5-9                                       617      500001    0.0    0.0     0.0    0.0
+         getConst                           Chunks                            app/Chunks.hs:73:1-49                                  637      500001    0.6    0.4     1.5    2.1
+          unBox                             Data.Stream.Monadic               src/Data/Stream/Monadic.hs:116:20-24                   639      500001    0.0    0.0     0.0    0.0
+          unId                              Data.Vector.Fusion.Util           src/Data/Vector/Fusion/Util.hs:25:21-24                638      500001    0.0    0.0     0.0    0.0
+          peekElemOff                       Value                             app/Value.hs:84:10-23                                  641           0    0.3    0.5     0.9    1.7
+           sizeOf                           Value                             app/Value.hs:85:3-22                                   645      500001    0.0    0.0     0.0    0.0
+           peekByteOff                      Value                             app/Value.hs:84:10-23                                  643           0    0.4    0.8     0.6    1.2
+            peek                            Value                             app/Value.hs:(89,3)-(99,23)                            644      500001    0.2    0.4     0.3    0.4
+             peek.tag                       Value                             app/Value.hs:91:9-39                                   646      500001    0.0    0.0     0.0    0.0
+              toEnum                        Value                             app/Value.hs:17:13-16                                  647      500001    0.0    0.0     0.0    0.0
+        pushStack                           Vm                                app/Vm.hs:(30,1)-(37,40)                               605      500001    0.7    0.4     2.9    2.2
+         stackTop                           Vm                                app/Vm.hs:19:5-12                                      606     1000002    0.0    0.0     0.0    0.0
+         stack                              Vm                                app/Vm.hs:18:5-9                                       607      500001    0.0    0.0     0.0    0.0
+         pokeElemOff                        Value                             app/Value.hs:84:10-23                                  609           0    0.7    0.5     2.2    1.8
+          sizeOf                            Value                             app/Value.hs:85:3-22                                   648      500001    0.0    0.0     0.0    0.0
+          pokeByteOff                       Value                             app/Value.hs:84:10-23                                  611           0    0.8    1.0     1.5    1.3
+           poke                             Value                             app/Value.hs:(101,3)-(112,47)                          612      500001    0.7    0.3     0.7    0.3
+            poke.tag                        Value                             app/Value.hs:102:9-30                                  649      500001    0.0    0.0     0.0    0.0
+             fromEnum                       Value                             app/Value.hs:17:13-16                                  650      500001    0.0    0.0     0.0    0.0
+        readByte                            Vm                                app/Vm.hs:(73,1)-(77,11)                               603      500001    0.4    0.5     0.6    0.5
+         ipRef                              Vm                                app/Vm.hs:17:5-9                                       604     1000002    0.0    0.0     0.0    0.0
+         readByte.byte                      Vm                                app/Vm.hs:75:7-36                                      613      500001    0.2    0.0     0.2    0.0
+          chunk                             Vm                                app/Vm.hs:16:5-9                                       614      500001    0.0    0.0     0.0    0.0
+          getByte                           Chunks                            app/Chunks.hs:69:1-48                                  615      500001    0.0    0.0     0.0    0.0
+       binaryInstruction                    Vm                                app/Vm.hs:(94,1)-(99,18)                               653      500000    1.1    1.4     8.6    8.9
+        popStack                            Vm                                app/Vm.hs:(40,1)-(47,30)                               654     1000000    1.2    1.2     4.6    4.6
+         stackTop                           Vm                                app/Vm.hs:19:5-12                                      655     2000000    0.0    0.0     0.0    0.0
+         peekElemOff                        Value                             app/Value.hs:84:10-23                                  656           0    0.9    1.0     3.4    3.4
+          sizeOf                            Value                             app/Value.hs:85:3-22                                   659     1000000    0.0    0.0     0.0    0.0
+          peekByteOff                       Value                             app/Value.hs:84:10-23                                  657           0    0.8    1.6     2.5    2.4
+           peek                             Value                             app/Value.hs:(89,3)-(99,23)                            658     1000000    1.2    0.8     1.7    0.8
+            peek.tag                        Value                             app/Value.hs:91:9-39                                   660     1000000    0.5    0.0     0.5    0.0
+             toEnum                         Value                             app/Value.hs:17:13-16                                  661     1000000    0.0    0.0     0.0    0.0
+        binaryInstruction.res               Vm                                app/Vm.hs:97:7-38                                      668      500000    0.1    0.0     0.7    0.8
+         binaryOp                           Vm                                app/Vm.hs:(156,1)-(165,109)                            669      500000    0.6    0.8     0.6    0.8
+        pushStack                           Vm                                app/Vm.hs:(30,1)-(37,40)                               662      500000    0.7    0.4     2.3    2.2
+         stackTop                           Vm                                app/Vm.hs:19:5-12                                      663     1000000    0.0    0.0     0.0    0.0
+         stack                              Vm                                app/Vm.hs:18:5-9                                       664      500000    0.0    0.0     0.0    0.0
+         pokeElemOff                        Value                             app/Value.hs:84:10-23                                  665           0    0.5    0.5     1.5    1.8
+          sizeOf                            Value                             app/Value.hs:85:3-22                                   670      500000    0.0    0.0     0.0    0.0
+          pokeByteOff                       Value                             app/Value.hs:84:10-23                                  666           0    0.6    1.0     1.0    1.3
+           poke                             Value                             app/Value.hs:(101,3)-(112,47)                          667      500000    0.3    0.3     0.4    0.3
+            poke.tag                        Value                             app/Value.hs:102:9-30                                  671      500000    0.1    0.0     0.1    0.0
+             fromEnum                       Value                             app/Value.hs:17:13-16                                  672      500000    0.0    0.0     0.0    0.0
+       isBinaryOp                           Chunks                            app/Chunks.hs:(34,1)-(47,12)                           651      500000    0.1    0.0     0.1    0.0
+        ==                                  Chunks                            app/Chunks.hs:31:19-20                                 652      500000    0.0    0.0     0.0    0.0
+       returnInstruction                    Vm                                app/Vm.hs:(123,1)-(126,20)                             673           1    0.0    0.0     0.0    0.0
+        popStack                            Vm                                app/Vm.hs:(40,1)-(47,30)                               674           1    0.0    0.0     0.0    0.0
+         stackTop                           Vm                                app/Vm.hs:19:5-12                                      675           2    0.0    0.0     0.0    0.0
+         peekElemOff                        Value                             app/Value.hs:84:10-23                                  676           0    0.0    0.0     0.0    0.0
+          sizeOf                            Value                             app/Value.hs:85:3-22                                   679           1    0.0    0.0     0.0    0.0
+          peekByteOff                       Value                             app/Value.hs:84:10-23                                  677           0    0.0    0.0     0.0    0.0
+           peek                             Value                             app/Value.hs:(89,3)-(99,23)                            678           1    0.0    0.0     0.0    0.0
+            peek.tag                        Value                             app/Value.hs:91:9-39                                   680           1    0.0    0.0     0.0    0.0
+             toEnum                         Value                             app/Value.hs:17:13-16                                  681           1    0.0    0.0     0.0    0.0
+        show                                Value                             app/Value.hs:14:13-16                                  683           0    0.0    0.0     0.0    0.0
+         showsPrec                          Value                             app/Value.hs:14:13-16                                  684           1    0.0    0.0     0.0    0.0
+     initVm                                 Vm                                app/Vm.hs:(23,1)-(27,36)                               559           1    0.0    0.0     0.0    0.0
+      sizeOf                                Value                             app/Value.hs:85:3-22                                   589           2    0.0    0.0     0.0    0.0
+      alignment                             Value                             app/Value.hs:87:3-27                                   590           1    0.0    0.0     0.0    0.0
+    run.compile                             Main                              app/Main.hs:(53,5)-(56,16)                             447           1    0.0    0.0    78.0   79.5
+     parse                                  Parser                            app/Parser.hs:(182,1)-(186,33)                         461           1    0.0    0.0    65.2   66.3
+      buildChunk                            ChunkBuilder                      app/ChunkBuilder.hs:(50,1)-(55,11)                     540           1    0.0    0.0    11.4    5.6
+       buildChunk.chunk                     ChunkBuilder                      app/ChunkBuilder.hs:54:7-108                           541           1    0.0    0.0     0.0    0.0
+       buildChunk.code'                     ChunkBuilder                      app/ChunkBuilder.hs:53:7-64                            542           1    2.8    1.2     2.8    1.2
+       buildChunk.constants'                ChunkBuilder                      app/ChunkBuilder.hs:51:7-50                            618           1    2.6    1.4     5.7    3.2
+        sizeOf                              Value                             app/Value.hs:85:3-22                                   621      500084    0.0    0.0     0.0    0.0
+        unId                                Data.Vector.Fusion.Util           src/Data/Vector/Fusion/Util.hs:25:21-24                624      500002    0.0    0.0     0.0    0.0
+        alignment                           Value                             app/Value.hs:87:3-27                                   622          21    0.0    0.0     0.0    0.0
+        sChunks                             Data.Vector.Fusion.Bundle.Monadic src/Data/Vector/Fusion/Bundle/Monadic.hs:122:30-36     623           1    0.0    0.0     0.0    0.0
+        sSize                               Data.Vector.Fusion.Bundle.Monadic src/Data/Vector/Fusion/Bundle/Monadic.hs:124:30-34     620           1    0.0    0.0     0.0    0.0
+        upperBound                          Data.Vector.Fusion.Bundle.Size    src/Data/Vector/Fusion/Bundle/Size.hs:(129,1)-(131,30) 619           1    0.0    0.0     0.0    0.0
+        pokeElemOff                         Value                             app/Value.hs:84:10-23                                  625           0    1.1    0.5     3.1    1.8
+         sizeOf                             Value                             app/Value.hs:85:3-22                                   628      500001    0.0    0.0     0.0    0.0
+         pokeByteOff                        Value                             app/Value.hs:84:10-23                                  626           0    0.9    1.0     2.0    1.3
+          poke                              Value                             app/Value.hs:(101,3)-(112,47)                          627      500001    1.0    0.3     1.1    0.3
+           poke.tag                         Value                             app/Value.hs:102:9-30                                  630      500001    0.0    0.0     0.0    0.0
+            fromEnum                        Value                             app/Value.hs:17:13-16                                  631      500001    0.0    0.0     0.0    0.0
+       buildChunk.lines'                    ChunkBuilder                      app/ChunkBuilder.hs:52:7-79                            556           1    2.8    1.2     2.8    1.2
+      parse.parseResult                     Parser                            app/Parser.hs:183:7-56                                 462           1    0.0    0.0    53.8   60.7
+       parseExpr                            Parser                            app/Parser.hs:(192,1)-(206,30)                         463     1000001    5.2    2.4    53.8   60.7
+        parseExpr.loop                      Parser                            app/Parser.hs:(198,5)-(206,30)                         477     1500001    5.1    3.1    17.3    8.4
+         parseExpr.loop.t                   Parser                            app/Parser.hs:206:9-30                                 480     1500001    0.3    0.0     0.9    0.0
+          tokenType                         Lexer                             app/Lexer.hs:50:5-13                                   481     1500001    0.7    0.0     0.7    0.0
+         bindingPower                       Parser                            app/Parser.hs:(22,1)-(30,25)                           487      500000    0.0    0.0     0.0    0.0
+         parseExpr.loop.(...)               Parser                            app/Parser.hs:203:15-66                                488      500000    0.2    0.0     8.7    5.4
+          runTokenLed                       Parser                            app/Parser.hs:173:1-58                                 490           0    0.3    0.0     8.4    5.4
+           dispatch                         Parser                            app/Parser.hs:(93,1)-(97,43)                           491      500000    0.9    0.2     8.1    5.4
+            compare                         Lexer                             app/Lexer.hs:47:23-25                                  492     1124459    0.0    0.0     0.0    0.0
+            ledMap                          Parser                            app/Parser.hs:(141,1)-(154,5)                          493           0    0.4    0.4     7.3    5.2
+             binaryOperator                 Parser                            app/Parser.hs:(63,1)-(73,26)                           494      500000    0.8    2.4     6.9    4.8
+              binaryOperator.(...)          Parser                            app/Parser.hs:(64,7)-(65,70)                           497      500000    0.7    0.8     0.7    0.8
+              binaryOperator.cb'            Parser                            app/Parser.hs:66:7-65                                  530      500000    0.2    0.0     2.5    1.6
+               binaryOperator.writeOps      Parser                            app/Parser.hs:(70,5)-(73,26)                           532     1000000    1.3    0.0     2.3    1.6
+                binaryOperator.writeOps.cb' Parser                            app/Parser.hs:72:11-41                                 533      500000    0.0    0.0     0.9    1.6
+                 writeOpCode                ChunkBuilder                      app/ChunkBuilder.hs:(39,1)-(40,53)                     534      500000    0.2    0.3     0.9    1.6
+                  writeByte                 ChunkBuilder                      app/ChunkBuilder.hs:(27,1)-(30,23)                     535      500000    0.6    1.1     0.6    1.1
+                   writeByte.code'          ChunkBuilder                      app/ChunkBuilder.hs:30:5-23                            536      500000    0.0    0.0     0.0    0.0
+                   writeByte.lines'         ChunkBuilder                      app/ChunkBuilder.hs:29:5-33                            537      500000    0.0    0.0     0.0    0.0
+                  opcodeToByte              Chunks                            app/Chunks.hs:50:1-38                                  548           0    0.2    0.2     0.2    0.2
+                   fromEnum                 Chunks                            app/Chunks.hs:31:23-26                                 549      500000    0.0    0.0     0.0    0.0
+               tokenToOpCode                Parser                            app/Parser.hs:(36,1)-(51,25)                           531      500000    0.0    0.0     0.0    0.0
+              binaryOperator.errs           Parser                            app/Parser.hs:(64,7)-(65,70)                           506      500000    1.7    0.0     1.7    0.0
+              binaryOperator.operandCb      Parser                            app/Parser.hs:(64,7)-(65,70)                           515      500000    1.2    0.0     1.2    0.0
+              binaryOperator.rTokens        Parser                            app/Parser.hs:(64,7)-(65,70)                           496      500000    0.1    0.0     0.1    0.0
+         parseExpr.loop.cb'                 Parser                            app/Parser.hs:203:15-66                                514      500000    0.0    0.0     0.0    0.0
+         parseExpr.loop.errs'               Parser                            app/Parser.hs:203:15-66                                505      500000    0.0    0.0     0.0    0.0
+         parseExpr.loop.nextTokens          Parser                            app/Parser.hs:203:15-66                                495      500000    0.0    0.0     0.0    0.0
+         hasLed                             Parser                            app/Parser.hs:176:1-30                                 479           0    2.4    0.0     2.6    0.0
+          compare                           Lexer                             app/Lexer.hs:47:23-25                                  486     5124463    0.1    0.0     0.1    0.0
+        parseExpr.(...)                     Parser                            app/Parser.hs:194:7-59                                 464     1000001    0.1    0.0    31.3   49.9
+         runTokenNud                        Parser                            app/Parser.hs:170:1-58                                 466           0    0.2    0.0    31.2   49.9
+          dispatch                          Parser                            app/Parser.hs:(93,1)-(97,43)                           467     1000001    1.1    0.4    31.0   49.9
+           compare                          Lexer                             app/Lexer.hs:47:23-25                                  471     2000001    0.0    0.0     0.0    0.0
+           nudMap                           Parser                            app/Parser.hs:(157,1)-(167,5)                          472           0    1.5    1.9    29.9   49.5
+            numberLiteral                   Parser                            app/Parser.hs:(122,1)-(124,50)                         475      500001    2.4    1.0    25.6   47.4
+             numberLiteral.value            Parser                            app/Parser.hs:123:7-47                                 517      500001   21.9   41.9    21.9   41.9
+             writeConstant                  ChunkBuilder                      app/ChunkBuilder.hs:(43,1)-(46,56)                     518      500001    0.3    0.0     1.3    4.5
+              addConstant                   ChunkBuilder                      app/ChunkBuilder.hs:(33,1)-(36,78)                     519      500001    0.1    1.3     0.1    1.3
+               addConstant.constants'       ChunkBuilder                      app/ChunkBuilder.hs:34:7-35                            525      500001    0.0    0.0     0.0    0.0
+               addConstant.idx              ChunkBuilder                      app/ChunkBuilder.hs:35:7-25                            524      500001    0.0    0.0     0.0    0.0
+              writeConstant.\               ChunkBuilder                      app/ChunkBuilder.hs:46:21-55                           526      500001    0.2    0.5     0.4    1.6
+               writeByte                    ChunkBuilder                      app/ChunkBuilder.hs:(27,1)-(30,23)                     527      500001    0.2    1.1     0.2    1.1
+                writeByte.code'             ChunkBuilder                      app/ChunkBuilder.hs:30:5-23                            528      500001    0.0    0.0     0.0    0.0
+                writeByte.lines'            ChunkBuilder                      app/ChunkBuilder.hs:29:5-33                            529      500001    0.0    0.0     0.0    0.0
+              writeOpCode                   ChunkBuilder                      app/ChunkBuilder.hs:(39,1)-(40,53)                     520      500001    0.2    0.5     0.5    1.6
+               writeByte                    ChunkBuilder                      app/ChunkBuilder.hs:(27,1)-(30,23)                     521      500001    0.3    1.1     0.3    1.1
+                writeByte.code'             ChunkBuilder                      app/ChunkBuilder.hs:30:5-23                            522      500001    0.0    0.0     0.0    0.0
+                writeByte.lines'            ChunkBuilder                      app/ChunkBuilder.hs:29:5-33                            523      500001    0.0    0.0     0.0    0.0
+            grouping                        Parser                            app/Parser.hs:(109,1)-(114,47)                         473      500000    2.3    0.0     2.8    0.2
+             grouping.(...)                 Parser                            app/Parser.hs:110:7-54                                 474      500000    0.3    0.0     0.3    0.0
+             grouping.cb'                   Parser                            app/Parser.hs:110:7-54                                 513      500000    0.0    0.0     0.0    0.0
+             grouping.errs'                 Parser                            app/Parser.hs:110:7-54                                 504      500000    0.0    0.0     0.0    0.0
+             grouping.tokens'               Parser                            app/Parser.hs:110:7-54                                 498      500000    0.0    0.0     0.0    0.0
+             grouping.tokensRes             Parser                            app/Parser.hs:111:7-79                                 499      500000    0.0    0.0     0.3    0.2
+              consume                       Parser                            app/Parser.hs:(100,1)-(103,58)                         500      500000    0.2    0.2     0.2    0.2
+               ==                           Lexer                             app/Lexer.hs:47:19-20                                  502      500000    0.0    0.0     0.0    0.0
+               tokenType                    Lexer                             app/Lexer.hs:50:5-13                                   501      500000    0.0    0.0     0.0    0.0
+        parseExpr.cb'                       Parser                            app/Parser.hs:194:7-59                                 512     1000001    0.0    0.0     0.0    0.0
+        parseExpr.errs'                     Parser                            app/Parser.hs:194:7-59                                 503     1000001    0.0    0.0     0.0    0.0
+        parseExpr.tokens'                   Parser                            app/Parser.hs:194:7-59                                 476     1000001    0.0    0.0     0.0    0.0
+      writeOpCode                           ChunkBuilder                      app/ChunkBuilder.hs:(39,1)-(40,53)                     510           1    0.0    0.0     0.0    0.0
+       writeByte                            ChunkBuilder                      app/ChunkBuilder.hs:(27,1)-(30,23)                     511           1    0.0    0.0     0.0    0.0
+        writeByte.code'                     ChunkBuilder                      app/ChunkBuilder.hs:30:5-23                            538           1    0.0    0.0     0.0    0.0
+        writeByte.lines'                    ChunkBuilder                      app/ChunkBuilder.hs:29:5-33                            539           1    0.0    0.0     0.0    0.0
+     scanTokens                             Lexer                             app/Lexer.hs:(98,1)-(100,28)                           448           1    3.4    1.2    12.8   13.2
+      scanTokens'                           Lexer                             app/Lexer.hs:(103,1)-(116,93)                          449     3000002    2.0    1.8     9.4   12.0
+       scanToken                            Lexer                             app/Lexer.hs:(156,1)-(188,20)                          450     3000002    2.7    1.2     7.4   10.2
+        scanToken.emit                      Lexer                             app/Lexer.hs:187:5-20                                  451     1500001    1.1    3.6     1.1    3.6
+         emitToken                          Lexer                             app/Lexer.hs:(66,1)-(67,86)                            452     1500001    0.0    0.0     0.0    0.0
+        scanToken.skip                      Lexer                             app/Lexer.hs:188:5-20                                  459     1000000    0.4    1.2     0.4    1.2
+         skipToken                          Lexer                             app/Lexer.hs:(70,1)-(71,29)                            460     1000000    0.0    0.0     0.0    0.0
+        scanNumber                          Lexer                             app/Lexer.hs:(134,1)-(144,30)                          453      500001    1.7    2.4     3.3    4.3
+         emitToken                          Lexer                             app/Lexer.hs:(66,1)-(67,86)                            454      500001    0.0    0.0     0.0    0.0
+         scanNumber.(...)                   Lexer                             app/Lexer.hs:(139,5)-(144,30)                          458      500001    0.2    0.3     0.2    0.3
+         scanNumber.(...)                   Lexer                             app/Lexer.hs:137:5-43                                  456      500001    1.0    1.6     1.0    1.6
+         scanNumber.afterInt                Lexer                             app/Lexer.hs:137:5-43                                  457      500001    0.0    0.0     0.0    0.0
+         scanNumber.intPart                 Lexer                             app/Lexer.hs:137:5-43                                  636      500001    0.0    0.0     0.0    0.0
+         scanNumber.lexeme                  Lexer                             app/Lexer.hs:(139,5)-(144,30)                          635      500001    0.3    0.0     0.3    0.0
+         scanNumber.remainingCode           Lexer                             app/Lexer.hs:(139,5)-(144,30)                          455      500001    0.0    0.0     0.0    0.0
+    run.compileRes                          Main                              app/Main.hs:30:9-28                                    446           1    0.0    0.0     0.0    0.0
+    run.diff                                Main                              app/Main.hs:41:13-59                                   685           1    0.0    0.0     0.0    0.0
+    run.diff                                Main                              app/Main.hs:36:13-65                                   557           1    0.0    0.0     0.0    0.0
