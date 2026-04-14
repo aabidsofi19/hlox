@@ -113,10 +113,10 @@ grouping _ tokens cb =
         Right tokens'' -> (cb', tokens'', errs')
         Left msg -> (cb', tokens', msg : errs')
 
-stringLiteral :: RunToken
-stringLiteral token@(Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.StringLiteral, Lexer.line}) tokens cb =
-  let value = V.StringV lexeme
-   in (CB.writeConstant value line cb, tokens, [])
+-- stringLiteral :: RunToken
+-- stringLiteral token@(Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.StringLiteral, Lexer.line}) tokens cb =
+--   let value = V.StringV lexeme
+--    in (CB.writeConstant value line cb, tokens, [])
 
 numberLiteral :: RunToken
 numberLiteral token@(Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.NumberLiteral, Lexer.line}) tokens cb =
@@ -159,7 +159,7 @@ nudMap =
     [ (Lexer.Minus, binaryOperator Nud),
       (Lexer.Bang, binaryOperator Nud),
       (Lexer.LeftParen, grouping),
-      (Lexer.StringLiteral, stringLiteral),
+      -- (Lexer.StringLiteral, stringLiteral),
       (Lexer.NumberLiteral, numberLiteral),
       (Lexer.TRUE, constant (V.BoolV True)),
       (Lexer.FALSE, constant (V.BoolV False)),

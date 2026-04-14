@@ -3,12 +3,9 @@
 module Vm where
 
 import qualified Chunks as C
-import Control.Monad
-import Control.Monad.ST
-import Data.Array.IO
-import Data.Function ((&))
 import Data.IORef
-import qualified Data.Vector.Mutable as MV
+-- import qualified Data.Vector.Storable as SV
+import qualified Data.Vector.Storable.Mutable as MVS
 import qualified Debug
 import qualified Value
 
@@ -18,14 +15,14 @@ maxStackSize = 256
 data Vm = Vm
   { chunk :: C.Chunk,
     ipRef :: IORef Int,
-    stack :: MV.IOVector Value.Value,
+    stack :: MVS.IOVector Value.Value,
     stackTop :: IORef Int
   }
 
 initVm :: C.Chunk -> IO (Vm)
 initVm chunk = do
   ipRef <- newIORef 0
-  stackArr <- MV.new maxStackSize
+  stackArr <- MVS.new maxStackSize
   top <- newIORef 0
   pure $ Vm chunk ipRef stackArr top
 
@@ -36,7 +33,7 @@ pushStack value vm = do
   if maxStackSize < top
     then error "Stack Overflow"
     else do
-      MV.write (stack vm) top value
+      MVS.write (stack vm) top value
       writeIORef (stackTop vm) (top + 1)
 
 popStack :: Vm -> IO Value.Value
@@ -47,7 +44,7 @@ popStack vm@(Vm {stack}) = do
     then error "Stack underflow"
     else do
       writeIORef (stackTop vm) (top - 1)
-      MV.read stack (top - 1)
+      MVS.read stack (top - 1)
 
 data InterpreterResult = InterpretDone | InterpretOk | InterpretCompileError | InterpreteRuntimeError
   deriving (Show, Eq)

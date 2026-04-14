@@ -1,4 +1,5 @@
 import qualified ChunkBuilder
+import Chunks (evaluateChunk)
 import qualified Chunks
 import Data.Function ((&))
 import Debug (disassembleChunk)
@@ -27,12 +28,13 @@ run code =
   do
     startTime <- getCPUTime
     let compileRes = compile
-    vmStartTime <- getCPUTime
-
-    let diff = fromIntegral (vmStartTime - startTime) / (1e9) -- in ms
-    putStrLn $ "CPU time in Compilation: " ++ show diff ++ " ms"
     case compileRes of
       Right chunk -> do
+        evaluateChunk chunk
+        vmStartTime <- getCPUTime
+
+        let diff = fromIntegral (vmStartTime - startTime) / (1e9) -- in ms
+        putStrLn $ "CPU time in Compilation: " ++ show diff ++ " ms"
         result <- Vm.interpret chunk
 
         end <- getCPUTime
