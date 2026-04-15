@@ -5,8 +5,10 @@
 
 module StorableHelper where
 
+import Data.Monoid (Any)
 import Data.Proxy
 import Foreign
+import Foreign.C
 
 alignUp :: Int -> Int -> Int
 alignUp offset align =
@@ -36,13 +38,22 @@ data StorableType where
   StorableType :: (Storable a) => Proxy a -> StorableType
 
 stInt :: StorableType
-stInt = StorableType (Proxy @Int)
+stInt = StorableType (Proxy @Int64)
+
+stSize :: StorableType
+stSize = StorableType (Proxy @CSize)
 
 stBool :: StorableType
-stBool = StorableType (Proxy @Bool)
+stBool = StorableType (Proxy @CBool)
 
 stDouble :: StorableType
-stDouble = StorableType (Proxy @Double)
+stDouble = StorableType (Proxy @CDouble)
+
+stVoidPtr :: StorableType
+stVoidPtr = StorableType (Proxy @(Ptr ()))
+
+stString :: StorableType
+stString = StorableType (Proxy @(CString))
 
 -- storable = StorableType (Proxy @a)
 
@@ -94,3 +105,21 @@ getStructFieldBounds offset (field : fields) bounds =
   let (bound, _) = computeLayout offset field
       end = getEnd bound
    in getStructFieldBounds end fields (bound : bounds)
+
+peekField :: (Storable b) => Ptr a -> FieldBounds -> IO b
+peekField ptr bounds =
+  peekByteOff ptr (getStart bounds)
+
+pokeField :: (Storable b) => Ptr a -> (FieldBounds, b) -> IO ()
+pokeField ptr (bounds, value) =
+  pokeByteOff ptr (getStart bounds) value
+
+(->>) :: (Storable b) => Ptr a -> FieldBounds -> IO b
+(->>) = peekField
+
+(<<-) :: (Storable b) => Ptr a -> (FieldBounds, b) -> IO ()
+ptr <<- (field, value) = pokeField ptr (field, value)
+
+infix 8 <<-
+
+infixl 8 ->>

@@ -1,12 +1,14 @@
 module Value where
 
 import Foreign
+import Foreign.C (CSize)
+import qualified Object as Obj
 import qualified StorableHelper as SH
 
-data Value = DoubleV !Double | BoolV !Bool | NilV
+data Value = DoubleV !Double | BoolV !Bool | ObjV !Obj.ObjRef | NilV
   deriving (Show, Eq)
 
-data ValueTag = DoubleT | BoolT | NilT
+data ValueTag = DoubleT | BoolT | ObjT | NilT
   deriving (Enum, Eq)
 
 isTruthy :: Value -> Bool
@@ -14,28 +16,19 @@ isTruthy NilV = False
 isTruthy (BoolV b) = b
 isTruthy _ = True
 
+stringRefToValue :: Obj.StringObj -> Value
+stringRefToValue (Obj.StringObj ref) = ObjV ref
+
 -- C tagged union layout for Value
---  {
---    tag : int
---    payload : union { double , bool }
---  }
--- offsetTag, endTag, offsetPayload, endPayload, structAlign, sizeValue, alignmentPayload :: Int
--- (offsetTag, endTag) = SH.fieldBounds 0 (undefined :: Int)
--- (offsetPayload, endPayload, alignmentPayload, _) = SH.unionBounds endTag [SH.stDouble, SH.stBool]
--- structAlign =
---   max
---     (alignment (undefined :: Int))
---     alignmentPayload
--- sizeValue =
---   SH.alignUp endPayload structAlign
 valueStruct :: SH.Layout
 valueStruct =
   SH.StructL
-    [ SH.PrimL SH.stInt, -- Tag
+    [ SH.PrimL SH.stSize, -- Tag
       SH.UnionL
         [ -- Payload
-          SH.PrimL SH.stDouble,
-          SH.PrimL SH.stBool
+          SH.PrimL SH.stDouble, -- number
+          SH.PrimL SH.stBool, -- boolean
+          SH.PrimL SH.stVoidPtr -- objectReference
         ]
     ]
 
@@ -50,11 +43,11 @@ instance Storable Value where
   alignment _ = alignValueS
 
   peek ptr = do
-    putStrLn $ "struct : size " ++ show sizeValueS ++ "alignment  " ++ show alignValueS
-    putStrLn $ "tagOffset : " ++ show offsetTag ++ " offsetPayload " ++ show offsetPayload
+    -- putStrLn $ "struct : size " ++ show sizeValueS ++ " alignment  " ++ show alignValueS
+    -- putStrLn $ "tagOffset : " ++ show offsetTag ++ " offsetPayload " ++ show offsetPayload
 
-    tagIdx <- peekByteOff ptr offsetTag :: IO Int
-    let tag = toEnum tagIdx :: ValueTag
+    tagIdx <- peekByteOff ptr offsetTag :: IO CSize
+    let tag = toEnum $ fromIntegral tagIdx :: ValueTag
     case tag of
       DoubleT -> do
         payload <- peekByteOff ptr offsetPayload :: IO Double
@@ -63,6 +56,9 @@ instance Storable Value where
         payload <- peekByteOff ptr offsetPayload :: IO Bool
         pure (BoolV payload)
       NilT -> pure NilV
+      ObjT -> do
+        payload <- peekByteOff ptr offsetPayload :: IO (Ptr ())
+        pure (ObjV (Obj.ObjRef payload))
 
   poke ptr (DoubleV d) = do
     let tag = fromEnum DoubleT
@@ -76,3 +72,6 @@ instance Storable Value where
     let tag = fromEnum NilT
     pokeByteOff ptr offsetTag tag
     pokeByteOff ptr offsetPayload (0 :: Word64)
+  poke ptr (ObjV (Obj.ObjRef objPtr)) = do
+    pokeByteOff ptr offsetTag (fromEnum ObjT)
+    pokeByteOff ptr offsetPayload objPtr

@@ -4,6 +4,7 @@ import qualified ChunkBuilder as CB
 import qualified Chunks as C
 import qualified Data.Map as Map
 import qualified Lexer
+import Object (newStringObj)
 import qualified Value as V
 
 data TokenPos = Nud | Led
@@ -46,9 +47,11 @@ tokenToOpCode Led tokenType = case tokenType of
   Lexer.BangEqual -> [C.OpEqual, C.OpNot]
   Lexer.And -> [C.OpAnd]
   Lexer.Or -> [C.OpOr]
+  _ -> error $ "token " ++ show tokenType ++ "cant be used as an operator"
 tokenToOpCode Nud tokenType = case tokenType of
   Lexer.Minus -> [C.OpNegate]
   Lexer.Bang -> [C.OpNot]
+  _ -> error $ "token " ++ show tokenType ++ "cant be used as a prefix operator"
 
 -------------------------------------------------
 -- Token semantic functions (emit bytecode)
@@ -60,23 +63,23 @@ type RunToken =
   ParseResult
 
 binaryOperator :: TokenPos -> RunToken
-binaryOperator tokenPos token@(Lexer.Token {Lexer.tokenType, Lexer.line}) tokens cb =
+binaryOperator tokenPos (Lexer.Token {Lexer.tokenType, Lexer.line}) tokens cb =
   let (operandCb, rTokens, errs) =
         parseExpr tokens (snd $ bindingPower tokenPos tokenType) [] cb
       cb' = writeOps (tokenToOpCode tokenPos tokenType) operandCb
    in (cb', rTokens, errs)
   where
     writeOps :: [C.OpCode] -> CB.ChunkBuilder -> CB.ChunkBuilder
-    writeOps [] cb = cb
-    writeOps (op : ops) cb =
-      let cb' = CB.writeOpCode op line cb
-       in writeOps ops cb'
+    writeOps [] cb' = cb'
+    writeOps (op : ops) cb' =
+      let cb'' = CB.writeOpCode op line cb'
+       in writeOps ops cb''
 
 -------------------------------------------------
 -- Helpers
 
 operatorPosSyntaxError :: TokenPos -> Lexer.Token -> String
-operatorPosSyntaxError tokenPos token@(Lexer.Token {Lexer.tokenType, Lexer.line}) =
+operatorPosSyntaxError tokenPos (Lexer.Token {Lexer.tokenType, Lexer.line}) =
   "SyntaxError: at line [" ++ (show line) ++ "] Cant use " ++ (show tokenType) ++ posMsg
   where
     posMsg = case tokenPos of
@@ -113,18 +116,21 @@ grouping _ tokens cb =
         Right tokens'' -> (cb', tokens'', errs')
         Left msg -> (cb', tokens', msg : errs')
 
--- stringLiteral :: RunToken
--- stringLiteral token@(Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.StringLiteral, Lexer.line}) tokens cb =
---   let value = V.StringV lexeme
---    in (CB.writeConstant value line cb, tokens, [])
+stringLiteral :: RunToken
+stringLiteral (Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.StringLiteral, Lexer.line}) tokens cb =
+  let stringObj = newStringObj lexeme
+      value = V.stringRefToValue stringObj
+   in (CB.writeConstant value line cb, tokens, [])
+stringLiteral token tokens cb = (cb, tokens, ["Cant convert token " ++ show token ++ " to string"])
 
 numberLiteral :: RunToken
-numberLiteral token@(Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.NumberLiteral, Lexer.line}) tokens cb =
+numberLiteral (Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.NumberLiteral, Lexer.line}) tokens cb =
   let value = V.DoubleV (read lexeme :: Double)
    in (CB.writeConstant value line cb, tokens, [])
+numberLiteral token tokens cb = (cb, tokens, ["Cant convert token " ++ show token ++ " to number"])
 
 constant :: V.Value -> RunToken
-constant value token@(Lexer.Token {Lexer.line}) tokens cb = (CB.writeConstant value line cb, tokens, [])
+constant value (Lexer.Token {Lexer.line}) tokens cb = (CB.writeConstant value line cb, tokens, [])
 
 -------------------------------------------------
 -- LED handlers
@@ -159,7 +165,7 @@ nudMap =
     [ (Lexer.Minus, binaryOperator Nud),
       (Lexer.Bang, binaryOperator Nud),
       (Lexer.LeftParen, grouping),
-      -- (Lexer.StringLiteral, stringLiteral),
+      (Lexer.StringLiteral, stringLiteral),
       (Lexer.NumberLiteral, numberLiteral),
       (Lexer.TRUE, constant (V.BoolV True)),
       (Lexer.FALSE, constant (V.BoolV False)),
@@ -195,8 +201,8 @@ parseExpr (current : tokens) minBp errs cb =
    in loop tokens' (errs ++ errs') cb'
   where
     loop :: Lexer.Tokens -> SyntaxErrors -> CB.ChunkBuilder -> ParseResult
-    loop [] errs cb = (cb, [], errs)
-    loop tokens@(op : tokens') errs cb
+    loop [] errs' cb' = (cb', [], errs')
+    loop (op : tokens') errs cb
       | not (hasLed t) = (cb, tokens, errs)
       | fst (bindingPower Led t) < minBp = (cb, tokens, [])
       | otherwise =
