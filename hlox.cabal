@@ -89,6 +89,7 @@ executable hlox
 
     other-modules:
       ChunkBuilder
+      StorableHelper
       Chunks
       Debug
       Lexer
