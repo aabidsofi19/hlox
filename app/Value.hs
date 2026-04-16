@@ -5,7 +5,7 @@ import Foreign.C (CSize)
 import qualified Object as Obj
 import qualified StorableHelper as SH
 
-data Value = DoubleV !Double | BoolV !Bool | ObjV !Obj.ObjRef | NilV
+data Value = DoubleV !Double | BoolV !Bool | ObjV !(Obj.AnyObjRef) | NilV
   deriving (Show, Eq)
 
 data ValueTag = DoubleT | BoolT | ObjT | NilT
@@ -16,8 +16,8 @@ isTruthy NilV = False
 isTruthy (BoolV b) = b
 isTruthy _ = True
 
-stringRefToValue :: Obj.StringObj -> Value
-stringRefToValue (Obj.StringObj ref) = ObjV ref
+toValue :: Obj.ObjRef t -> Value
+toValue = ObjV . Obj.eraseObj
 
 -- C tagged union layout for Value
 valueStruct :: SH.Layout

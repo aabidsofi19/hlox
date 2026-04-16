@@ -1,18 +1,37 @@
+{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE TypeFamilies #-}
+
 module Object where
 
 import Foreign
-import Foreign.C (CInt, CSize, CString, newCStringLen)
+import Foreign.C (CSize (CSize), newCStringLen)
 import GHC.IO (unsafePerformIO)
 import StorableHelper (stInt, (->>), (<<-))
 import qualified StorableHelper as SH
 
-newtype ObjRef = ObjRef (Ptr ())
+data ObjKind = StringK | IntK | FuncK | AnyK
+
+kindTag :: ObjKind -> Word8
+kindTag StringK = 0
+kindTag IntK = 1
+kindTag FuncK = 2
+kindTag _ = error "Invalid ObjType"
+
+tagKind :: Word8 -> ObjKind
+tagKind 0 = StringK
+tagKind 1 = IntK
+tagKind 2 = FuncK
+tagKind _ = error "Invalid ObjType"
+
+newtype ObjRef (t :: ObjKind) = ObjRef (Ptr ())
   deriving (Show)
 
-newtype StringObj = StringObj ObjRef
+type StringRef = ObjRef 'StringK
 
-data ObjType = StringT
-  deriving (Enum)
+type AnyObjRef = ObjRef 'AnyK
+
+eraseObj :: ObjRef t -> ObjRef AnyK
+eraseObj (ObjRef p) = ObjRef p
 
 -- structs
 objectStruct :: SH.Layout
@@ -21,6 +40,11 @@ objectStruct =
     [ -- type (tag)
       SH.PrimL stInt
     ]
+
+objectBounds, objTypeField :: SH.FieldBounds
+(objectBounds, objTypeField) = case SH.computeLayout 0 objectStruct of
+  (st, [objTypeF]) -> (st, objTypeF)
+  _ -> error "Failed to computeLayout  for Object"
 
 stringObjectStruct :: SH.Layout
 stringObjectStruct =
@@ -35,13 +59,15 @@ stringObjectBounds, objHeaderField, lengthField, charsField :: SH.FieldBounds
   (st, [objF, charsF, lengthF]) -> (st, objF, charsF, lengthF)
   _ -> error "Failed to computeLayout  for stringObject"
 
-instance Storable StringObj where
-  sizeOf _ = SH.getSize stringObjectBounds
-  alignment _ = SH.getAlign stringObjectBounds
+-- ObjHeader Medthos . object headers should always start at 0
+peekObjType :: ObjRef t -> IO ObjKind
+peekObjType (ObjRef ptr) = do
+  tag <- ptr ->> objTypeField :: IO Word8
+  pure $ tagKind tag
 
-  peek ptr = error "Not implemented"
-
-  poke ptr = error "Not implemented"
+pokeObjType :: ObjRef t -> ObjKind -> IO ()
+pokeObjType (ObjRef ptr) kind = do
+  ptr <<- (objTypeField, kindTag kind)
 
 -- constructors
 
@@ -49,23 +75,29 @@ toVoidPtr :: Ptr a -> Ptr ()
 toVoidPtr = castPtr
 
 {-# NOINLINE newStringObj #-}
-newStringObj :: String -> StringObj
+newStringObj :: String -> StringRef
 newStringObj string = unsafePerformIO $ do
   (chars, len) <- newCStringLen string
-  strobj <- malloc :: IO (Ptr StringObj)
+
+  strobj <- mallocBytes $ SH.getSize stringObjectBounds :: IO (Ptr ())
+  -- write header
+  pokeObjType (ObjRef (castPtr strobj)) StringK
+  -- write data
   strobj <<- (charsField, chars)
   strobj <<- (lengthField, fromIntegral len :: CSize)
-  pure (StringObj $ ObjRef $ toVoidPtr strobj)
+  pure (ObjRef $ toVoidPtr strobj)
 
-instance Eq StringObj where
-  StringObj (ObjRef ptrA) == StringObj (ObjRef ptrB) = unsafePerformIO $ do
-    charsA <- ptrA ->> charsField :: IO CString
-    charsB <- ptrB ->> charsField :: IO CString
-    sizeA <- ptrA ->> lengthField :: IO CSize
-    sizeB <- ptrB ->> lengthField :: IO CSize
+referenceEq :: ObjRef t -> ObjRef t -> Bool
+referenceEq (ObjRef a) (ObjRef b) = a == b
 
-    pure (sizeA == sizeB)
+-- instance Eq StringObj where
+--   ObjRef ptrA == ObjRef ptrB = unsafePerformIO $ do
+--     charsA <- ptrA ->> charsField :: IO CString
+--     charsB <- ptrB ->> charsField :: IO CString
+--     sizeA <- ptrA ->> lengthField :: IO CSize
+--     sizeB <- ptrB ->> lengthField :: IO CSize
+--
+--     pure (sizeA == sizeB)
 
-instance Eq ObjRef where
-  objA == objB = unsafePerformIO $ do
-    pure (StringObj objA == StringObj objB)
+instance Eq (ObjRef t) where
+  objA == objB = referenceEq objA objB

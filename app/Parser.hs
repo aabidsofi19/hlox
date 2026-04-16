@@ -119,7 +119,7 @@ grouping _ tokens cb =
 stringLiteral :: RunToken
 stringLiteral (Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.StringLiteral, Lexer.line}) tokens cb =
   let stringObj = newStringObj lexeme
-      value = V.stringRefToValue stringObj
+      value = V.toValue stringObj
    in (CB.writeConstant value line cb, tokens, [])
 stringLiteral token tokens cb = (cb, tokens, ["Cant convert token " ++ show token ++ " to string"])
 
