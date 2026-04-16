@@ -3,6 +3,7 @@ module Parser where
 import qualified ChunkBuilder as CB
 import qualified Chunks as C
 import qualified Data.Map as Map
+import Heap (Heap)
 import qualified Lexer
 import Object (newStringObj)
 import qualified Value as V
@@ -57,17 +58,17 @@ tokenToOpCode Nud tokenType = case tokenType of
 -- Token semantic functions (emit bytecode)
 
 type RunToken =
+  Heap ->
   Lexer.Token ->
   Lexer.Tokens ->
   CB.ChunkBuilder ->
-  ParseResult
+  IO ParseResult
 
 binaryOperator :: TokenPos -> RunToken
-binaryOperator tokenPos (Lexer.Token {Lexer.tokenType, Lexer.line}) tokens cb =
-  let (operandCb, rTokens, errs) =
-        parseExpr tokens (snd $ bindingPower tokenPos tokenType) [] cb
-      cb' = writeOps (tokenToOpCode tokenPos tokenType) operandCb
-   in (cb', rTokens, errs)
+binaryOperator tokenPos heap (Lexer.Token {Lexer.tokenType, Lexer.line}) tokens cb = do
+  (operandCb, rTokens, errs) <- parseExpr heap tokens (snd $ bindingPower tokenPos tokenType) [] cb
+  let cb' = writeOps (tokenToOpCode tokenPos tokenType) operandCb
+  pure (cb', rTokens, errs)
   where
     writeOps :: [C.OpCode] -> CB.ChunkBuilder -> CB.ChunkBuilder
     writeOps [] cb' = cb'
@@ -93,11 +94,11 @@ syntaxError line msg =
     lineMsg = if line == 0 then "at the end " else ("at line [" ++ (show line) ++ "] ")
 
 dispatch :: (Lexer.Token -> String) -> Map.Map Lexer.TokenType RunToken -> RunToken
-dispatch errMsg table token@(Lexer.Token {Lexer.tokenType}) tokens cb =
+dispatch errMsg table heap token@(Lexer.Token {Lexer.tokenType}) tokens cb =
   case Map.lookup tokenType table of
-    Just f -> f token tokens cb
+    Just f -> f heap token tokens cb
     -- Nothing -> error $ errMsg ++ show tokenType ++ ">"
-    Nothing -> (cb, tokens, [errMsg token])
+    Nothing -> pure (cb, tokens, [errMsg token])
 
 consume :: Lexer.TokenType -> String -> Lexer.Tokens -> Either SyntaxError Lexer.Tokens
 consume tokenType msg tokens = case tokens of
@@ -109,36 +110,36 @@ consume tokenType msg tokens = case tokens of
 -- NUD handlers
 
 grouping :: RunToken
-grouping _ tokens cb =
-  let (cb', tokens', errs') = parseExpr tokens 0 [] cb
-      tokensRes = consume Lexer.RightParen "Expect ')' after grouping." tokens'
-   in case tokensRes of
-        Right tokens'' -> (cb', tokens'', errs')
-        Left msg -> (cb', tokens', msg : errs')
+grouping heap _ tokens cb = do
+  (cb', tokens', errs') <- parseExpr heap tokens 0 [] cb
+  let tokensRes = consume Lexer.RightParen "Expect ')' after grouping." tokens'
+  pure $ case tokensRes of
+    Right tokens'' -> (cb', tokens'', errs')
+    Left msg -> (cb', tokens', msg : errs')
 
 stringLiteral :: RunToken
-stringLiteral (Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.StringLiteral, Lexer.line}) tokens cb =
+stringLiteral heap (Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.StringLiteral, Lexer.line}) tokens cb = do
   let stringObj = newStringObj lexeme
-      value = V.toValue stringObj
-   in (CB.writeConstant value line cb, tokens, [])
-stringLiteral token tokens cb = (cb, tokens, ["Cant convert token " ++ show token ++ " to string"])
+  let value = V.toValue stringObj
+  pure (CB.writeConstant value line cb, tokens, [])
+stringLiteral _ token tokens cb = pure (cb, tokens, ["Cant convert token " ++ show token ++ " to string"])
 
 numberLiteral :: RunToken
-numberLiteral (Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.NumberLiteral, Lexer.line}) tokens cb =
+numberLiteral heap (Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.NumberLiteral, Lexer.line}) tokens cb =
   let value = V.DoubleV (read lexeme :: Double)
-   in (CB.writeConstant value line cb, tokens, [])
-numberLiteral token tokens cb = (cb, tokens, ["Cant convert token " ++ show token ++ " to number"])
+   in pure (CB.writeConstant value line cb, tokens, [])
+numberLiteral _ token tokens cb = pure (cb, tokens, ["Cant convert token " ++ show token ++ " to number"])
 
 constant :: V.Value -> RunToken
-constant value (Lexer.Token {Lexer.line}) tokens cb = (CB.writeConstant value line cb, tokens, [])
+constant value _ (Lexer.Token {Lexer.line}) tokens cb = pure (CB.writeConstant value line cb, tokens, [])
 
 -------------------------------------------------
 -- LED handlers
 
 factorial :: RunToken
-factorial token tokens cb =
+factorial _ token tokens cb =
   let cb' = CB.writeOpCode C.OpFactorial (Lexer.line token) cb
-   in (cb', tokens, [])
+   in pure (cb', tokens, [])
 
 -------------------------------------------------
 -- Pratt tables
@@ -184,31 +185,30 @@ hasLed = (`Map.member` ledMap)
 -------------------------------------------------
 -- Parse entry
 
-parse :: Lexer.Tokens -> Either SyntaxErrors C.Chunk
-parse tokens =
-  let parseResult = parseExpr tokens 0 [] CB.initBuilder
-   in case parseResult of
-        (cb, _, []) -> Right (CB.buildChunk $ CB.writeOpCode C.OpReturn 0 cb)
-        (_, _, errs) -> Left errs
+parse :: Lexer.Tokens -> Heap -> IO (SyntaxErrors, C.Chunk)
+parse tokens heap = do
+  (cb, _, errs) <- parseExpr heap tokens 0 [] CB.initBuilder
+  let chunk = CB.buildChunk $ CB.writeOpCode C.OpReturn 0 cb
+  pure (errs, chunk)
 
 -------------------------------------------------
 -- Pratt parser loop
 
-parseExpr :: Lexer.Tokens -> Int -> SyntaxErrors -> CB.ChunkBuilder -> ParseResult
-parseExpr [] _ errs cb = (cb, [], errs)
-parseExpr (current : tokens) minBp errs cb =
-  let (cb', tokens', errs') = runTokenNud current tokens cb
-   in loop tokens' (errs ++ errs') cb'
+parseExpr :: Heap -> Lexer.Tokens -> Int -> SyntaxErrors -> CB.ChunkBuilder -> IO ParseResult
+parseExpr _ [] _ errs cb = pure (cb, [], errs)
+parseExpr heap (current : tokens) minBp errs cb = do
+  (cb', tokens', errs') <- runTokenNud heap current tokens cb
+  loop tokens' (errs ++ errs') cb'
   where
-    loop :: Lexer.Tokens -> SyntaxErrors -> CB.ChunkBuilder -> ParseResult
+    loop :: Lexer.Tokens -> SyntaxErrors -> CB.ChunkBuilder -> IO ParseResult
     loop tokens errs cb =
       case tokens of
-        [] -> (cb, [], errs)
+        [] -> pure (cb, [], errs)
         (op : rest)
           | not (hasLed (Lexer.tokenType op)) ->
-              (cb, tokens, errs)
+              pure (cb, tokens, errs)
           | fst (bindingPower Led (Lexer.tokenType op)) < minBp ->
-              (cb, tokens, errs)
-          | otherwise ->
-              let (cb', tokens', errs') = runTokenLed op rest cb
-               in loop tokens' (errs ++ errs') cb'
+              pure (cb, tokens, errs)
+          | otherwise -> do
+              (cb', tokens', errs') <- runTokenLed heap op rest cb
+              loop tokens' (errs ++ errs') cb'

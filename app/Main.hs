@@ -3,7 +3,7 @@ import Chunks (evaluateChunk)
 import qualified Chunks
 import Data.Function ((&))
 import Debug (disassembleChunk)
-import Heap (Heap, initHeap)
+import Heap (Heap, freeHeap, initHeap)
 import Lexer (scanTokens)
 import qualified Parser
 import System.CPUTime
@@ -29,35 +29,37 @@ run code =
   do
     startTime <- getCPUTime
     heap <- initHeap
-    let compileRes = compile heap
 
-    case compileRes of
-      Right chunk -> do
-        evaluateChunk chunk
-        vmStartTime <- getCPUTime
+    let tokensRes = scanTokens code
 
-        let diff = fromIntegral (vmStartTime - startTime) / (1e9) -- in ms
-        putStrLn $ "CPU time in Compilation: " ++ show diff ++ " ms"
-        result <- Vm.interpret chunk
+    done <- case tokensRes of
+      Left errs -> prettyPrintErrors "" errs
+      Right tokens -> do
+        compileRes <- Parser.parse tokens heap
 
-        end <- getCPUTime
-        let diff = fromIntegral (end - vmStartTime) / (1e9) -- in ms
-        putStrLn $ "CPU time in Vm: " ++ show diff ++ " ms"
+        case compileRes of
+          ([], chunk) -> do
+            evaluateChunk chunk
+            vmStartTime <- getCPUTime
 
-        case result of
-          Vm.InterpretDone -> print result
-          Vm.InterpretOk -> print result
-          _ -> do
-            disassembleChunk chunk "disassembled chunk"
-            print result
-      Left errors -> do
-        prettyPrintErrors "" errors
-  where
-    compile :: Heap -> Either [String] Chunks.Chunk
-    compile heap = do
-      tokens <- scanTokens code
-      chunk <- Parser.parse tokens
-      pure chunk
+            let diff = fromIntegral (vmStartTime - startTime) / (1e9) -- in ms
+            putStrLn $ "CPU time in Compilation: " ++ show diff ++ " ms"
+            result <- Vm.interpret chunk
+
+            end <- getCPUTime
+            let diff = fromIntegral (end - vmStartTime) / (1e9) -- in ms
+            putStrLn $ "CPU time in Vm: " ++ show diff ++ " ms"
+
+            case result of
+              Vm.InterpretDone -> print result
+              Vm.InterpretOk -> print result
+              _ -> do
+                disassembleChunk chunk "disassembled chunk"
+                print result
+          (errors, _) -> do
+            prettyPrintErrors "" errors
+    -- cleanup
+    freeHeap heap
 
 repl :: IO ()
 repl = do
