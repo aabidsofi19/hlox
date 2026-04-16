@@ -3,6 +3,7 @@ import Chunks (evaluateChunk)
 import qualified Chunks
 import Data.Function ((&))
 import Debug (disassembleChunk)
+import Heap (Heap, initHeap)
 import Lexer (scanTokens)
 import qualified Parser
 import System.CPUTime
@@ -27,7 +28,9 @@ run :: [Char] -> IO ()
 run code =
   do
     startTime <- getCPUTime
-    let compileRes = compile
+    heap <- initHeap
+    let compileRes = compile heap
+
     case compileRes of
       Right chunk -> do
         evaluateChunk chunk
@@ -50,7 +53,8 @@ run code =
       Left errors -> do
         prettyPrintErrors "" errors
   where
-    compile = do
+    compile :: Heap -> Either [String] Chunks.Chunk
+    compile heap = do
       tokens <- scanTokens code
       chunk <- Parser.parse tokens
       pure chunk

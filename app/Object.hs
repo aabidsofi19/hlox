@@ -37,28 +37,29 @@ unsafeToStringRef :: ObjRef AnyK -> ObjRef StringK
 unsafeToStringRef (ObjRef p) = ObjRef p
 
 -- structs
-objectStruct :: SH.Layout
-objectStruct =
+objectStructLayout :: SH.Layout
+objectStructLayout =
   SH.StructL
     [ -- type (tag)
-      SH.PrimL stInt
+      SH.PrimL stInt,
+      SH.PrimL SH.stVoidPtr
     ]
 
-objectBounds, objTypeField :: SH.FieldBounds
-(objectBounds, objTypeField) = case SH.computeLayout 0 objectStruct of
-  (st, [objTypeF]) -> (st, objTypeF)
+objectBounds, objTypeField :: SH.Field
+(objectBounds, objTypeField, objNextField) = case SH.computeLayout (SH.Offset 0) objectStructLayout of
+  (st, [objTypeF, objNextF]) -> (st, objTypeF, objNextF)
   _ -> error "Failed to computeLayout  for Object"
 
 stringObjectStruct :: SH.Layout
 stringObjectStruct =
   SH.StructL
-    [ objectStruct, -- object header
+    [ objectStructLayout, -- object header
       SH.PrimL SH.stString, -- chars
       SH.PrimL SH.stSize -- length
     ]
 
-stringObjectBounds, objHeaderField, lengthField, charsField :: SH.FieldBounds
-(stringObjectBounds, objHeaderField, charsField, lengthField) = case SH.computeLayout 0 stringObjectStruct of
+stringObjectBounds, objHeaderField, lengthField, charsField :: SH.Field
+(stringObjectBounds, objHeaderField, charsField, lengthField) = case SH.computeLayout (SH.Offset 0) stringObjectStruct of
   (st, [objF, charsF, lengthF]) -> (st, objF, charsF, lengthF)
   _ -> error "Failed to computeLayout  for stringObject"
 
@@ -72,6 +73,27 @@ pokeObjType :: ObjRef t -> ObjKind -> IO ()
 pokeObjType (ObjRef ptr) kind = do
   ptr <<- (objTypeField, kindTag kind)
 
+peekObjNext :: ObjRef a -> IO (Maybe AnyObjRef)
+peekObjNext (ObjRef ptr) = do
+  next <- ptr ->> objNextField
+  if next == nullPtr
+    then pure Nothing
+    else pure $ Just (ObjRef next)
+
+pokeObjNext :: ObjRef a -> Maybe (ObjRef b) -> IO ()
+pokeObjNext (ObjRef ptr) mbNext =
+  case mbNext of
+    Nothing -> ptr <<- (objNextField, nullPtr)
+    Just (ObjRef next) -> ptr <<- (objNextField, next)
+
+allocateObject :: Int -> ObjKind -> IO (ObjRef t)
+allocateObject size kind = do
+  ptr <- mallocBytes size
+  let objRef = ObjRef ptr
+  pokeObjType objRef kind
+  pokeObjNext objRef Nothing
+  pure objRef
+
 -- constructors
 
 toVoidPtr :: Ptr a -> Ptr ()
@@ -80,15 +102,13 @@ toVoidPtr = castPtr
 {-# NOINLINE newStringObj #-}
 newStringObj :: String -> StringRef
 newStringObj string = unsafePerformIO $ do
-  (chars, len) <- newCStringLen string
+  strobj@(ObjRef ptr) <- allocateObject (SH.getSize stringObjectBounds) StringK
 
-  strobj <- mallocBytes $ SH.getSize stringObjectBounds :: IO (Ptr ())
-  -- write header
-  pokeObjType (ObjRef (castPtr strobj)) StringK
+  (chars, len) <- newCStringLen string
   -- write data
-  strobj <<- (charsField, chars)
-  strobj <<- (lengthField, fromIntegral len :: CSize)
-  pure (ObjRef $ toVoidPtr strobj)
+  ptr <<- (charsField, chars)
+  ptr <<- (lengthField, fromIntegral len :: CSize)
+  pure strobj
 
 peekLength :: StringRef -> Int
 peekLength (ObjRef ptr) = unsafePerformIO $ ptr ->> lengthField
@@ -142,3 +162,6 @@ showObj obj@(ObjRef ptr) = do
       chars <- ptr ->> charsField
       peekCString chars
     _ -> pure ("ObjRef " ++ show kind)
+
+freeObj :: ObjRef t -> IO ()
+freeObj obj = pure ()

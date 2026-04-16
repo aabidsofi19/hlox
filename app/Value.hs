@@ -3,6 +3,7 @@ module Value where
 import Foreign
 import Foreign.C (CSize)
 import qualified Object as Obj
+import StorableHelper ((->>), (<<-))
 import qualified StorableHelper as SH
 
 data Value = DoubleV !Double | BoolV !Bool | ObjV !(Obj.AnyObjRef) | NilV
@@ -27,8 +28,8 @@ printValue value = case value of
   _ -> print value
 
 -- C tagged union layout for Value
-valueStruct :: SH.Layout
-valueStruct =
+valueStructLayout :: SH.Layout
+valueStructLayout =
   SH.StructL
     [ SH.PrimL SH.stSize, -- Tag
       SH.UnionL
@@ -39,46 +40,46 @@ valueStruct =
         ]
     ]
 
-sizeValueS, alignValueS, offsetTag, offsetPayload :: Int
-(sizeValueS, alignValueS, offsetTag, offsetPayload) = case SH.computeLayout 0 valueStruct of
-  ((_, _, alignS, sizeS), [(sTag, _, _, _), (sPayload, _, _, _)]) -> (sizeS, alignS, sTag, sPayload)
+valueStruct, tagF, payloadF :: SH.Field
+(valueStruct, tagF, payloadF) = case SH.computeLayout (SH.Offset 0) valueStructLayout of
+  (struct, [tag, payload]) -> (struct, tag, payload)
   _ -> error "Invalid struct layout for Value"
 
 instance Storable Value where
-  sizeOf _ = sizeValueS
+  sizeOf _ = SH.getSize valueStruct
 
-  alignment _ = alignValueS
+  alignment _ = SH.getAlignment valueStruct
 
   peek ptr = do
     -- putStrLn $ "struct : size " ++ show sizeValueS ++ " alignment  " ++ show alignValueS
     -- putStrLn $ "tagOffset : " ++ show offsetTag ++ " offsetPayload " ++ show offsetPayload
 
-    tagIdx <- peekByteOff ptr offsetTag :: IO CSize
+    tagIdx <- ptr ->> tagF :: IO CSize
     let tag = toEnum $ fromIntegral tagIdx :: ValueTag
     case tag of
       DoubleT -> do
-        payload <- peekByteOff ptr offsetPayload :: IO Double
+        payload <- ptr ->> payloadF :: IO Double
         pure (DoubleV payload)
       BoolT -> do
-        payload <- peekByteOff ptr offsetPayload :: IO Bool
+        payload <- ptr ->> payloadF :: IO Bool
         pure (BoolV payload)
       NilT -> pure NilV
       ObjT -> do
-        payload <- peekByteOff ptr offsetPayload :: IO (Ptr ())
+        payload <- ptr ->> payloadF :: IO (Ptr ())
         pure (ObjV (Obj.ObjRef payload))
 
   poke ptr (DoubleV d) = do
     let tag = fromEnum DoubleT
-    pokeByteOff ptr offsetTag tag
-    pokeByteOff ptr offsetPayload d
+    ptr <<- (tagF, tag)
+    ptr <<- (payloadF, d)
   poke ptr (BoolV d) = do
     let tag = fromEnum BoolT
-    pokeByteOff ptr offsetTag tag
-    pokeByteOff ptr offsetPayload d
+    ptr <<- (tagF, tag)
+    ptr <<- (payloadF, d)
   poke ptr NilV = do
     let tag = fromEnum NilT
-    pokeByteOff ptr offsetTag tag
-    pokeByteOff ptr offsetPayload (0 :: Word64)
+    ptr <<- (tagF, tag)
+    ptr <<- (payloadF, 0 :: Word64)
   poke ptr (ObjV (Obj.ObjRef objPtr)) = do
-    pokeByteOff ptr offsetTag (fromEnum ObjT)
-    pokeByteOff ptr offsetPayload objPtr
+    ptr <<- (tagF, fromEnum ObjT)
+    ptr <<- (payloadF, objPtr)

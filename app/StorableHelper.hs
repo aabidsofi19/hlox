@@ -5,9 +5,11 @@
 
 module StorableHelper where
 
+import Data.Coerce (coerce)
 import Data.Proxy
 import Foreign
 import Foreign.C
+import GHC.Clock (getMonotonicTime)
 
 foreign import ccall unsafe "string.h memcmp"
   c_memcmp :: Ptr a -> Ptr a -> CSize -> IO CInt
@@ -16,25 +18,35 @@ alignUp :: Int -> Int -> Int
 alignUp offset align =
   ((offset + align - 1) `div` align) * align
 
-type Alignment = Int
+newtype Alignment = Alignment Int
 
-type Size = Int
+newtype Offset = Offset Int
 
-type Bounds = (Int, Int, Alignment, Size)
+newtype Size = Size Int
 
-type FieldBounds = Bounds
+data Field = Field
+  { sizeF :: {-# UNPACK #-} !Size,
+    alignmentF :: {-# UNPACK #-} !Alignment,
+    startF :: {-# UNPACK #-} !Offset,
+    layoutF :: {-# UNPACK #-} !Layout
+  }
 
-getAlign :: Bounds -> Alignment
-getAlign (_, _, a, _) = a
+getSize :: Field -> Int
+getSize = coerce . sizeF
 
-getSize :: Bounds -> Size
-getSize (_, _, _, size) = size
+getAlignment :: Field -> Int
+getAlignment = coerce . alignmentF
 
-getStart :: Bounds -> Int
-getStart (start, _, _, _) = start
+getOffset :: Field -> Int
+getOffset = coerce . startF
 
-getEnd :: Bounds -> Int
-getEnd (_, e, _, _) = e
+getEndNonAligned :: Field -> Offset
+getEndNonAligned field =
+  let (Offset start) = startF field
+      (Size size) = sizeF field
+   in Offset (start + size)
+
+type Container = Field
 
 data StorableType where
   StorableType :: (Storable a) => Proxy a -> StorableType
@@ -55,73 +67,92 @@ stVoidPtr :: StorableType
 stVoidPtr = StorableType (Proxy @(Ptr ()))
 
 stString :: StorableType
-stString = StorableType (Proxy @(CString))
+stString = StorableType (Proxy @CString)
 
--- storable = StorableType (Proxy @a)
-
-fieldBoundsValue :: (Storable a) => Int -> a -> (Int, Int)
-fieldBoundsValue offset value =
-  let offsetV = alignUp offset (alignment value)
-      end = offsetV + sizeOf value
-   in (offsetV, end)
-
-fieldBoundsFrom :: Int -> StorableType -> FieldBounds
-fieldBoundsFrom offset (StorableType (_ :: Proxy a)) =
+fieldBoundsFrom :: Offset -> StorableType -> Field
+fieldBoundsFrom offset@(Offset offsetV) fieldType@(StorableType (_ :: Proxy a)) =
   let fieldAlignment = alignment (undefined :: a)
       fieldSize = sizeOf (undefined :: a)
-      start = alignUp offset fieldAlignment
+      start = alignUp offsetV fieldAlignment
       end = start + fieldSize
-   in (start, end, fieldAlignment, fieldSize)
+   in Field
+        { startF = Offset start,
+          alignmentF = Alignment fieldAlignment,
+          sizeF = Size fieldSize,
+          layoutF = PrimL fieldType
+        }
 
 data Layout
   = PrimL StorableType
   | StructL [Layout]
   | UnionL [Layout]
 
-type ComputedLayoutBounds = (Bounds, [FieldBounds])
+type ComputedLayoutBounds = (Container, [Field])
 
-getLayoutBounds :: ComputedLayoutBounds -> Bounds
-getLayoutBounds (b, _) = b
+getContainerBounds :: ComputedLayoutBounds -> Field
+getContainerBounds (b, _) = b
 
-computeLayout :: Int -> Layout -> ComputedLayoutBounds
+computeLayout :: Offset -> Layout -> ComputedLayoutBounds
 computeLayout offset (PrimL storable) =
   let b = fieldBoundsFrom offset storable
    in (b, [])
-computeLayout offset (UnionL layouts) =
+computeLayout offset unionL@(UnionL layouts) =
   let layoutBounds = map (computeLayout offset) layouts
-      unionAlign = maximum (map (getAlign . getLayoutBounds) layoutBounds)
-      unionSize = maximum (map (getSize . getLayoutBounds) layoutBounds)
-      unionEnd = offset + unionSize
-   in ((offset, unionEnd, unionAlign, unionSize), [])
-computeLayout offset (StructL fields) =
+      unionAlign = maximum (map (getAlignment . getContainerBounds) layoutBounds)
+      unionSize = maximum (map (getSize . getContainerBounds) layoutBounds)
+      -- start = alignUp offset unionAlign // take a look please
+      container =
+        Field
+          { startF = offset,
+            sizeF = Size unionSize,
+            alignmentF = Alignment unionAlign,
+            layoutF = unionL
+          }
+   in (container, [])
+computeLayout offset structL@(StructL fields) =
   let (structEnd, fieldBounds') = getStructFieldBounds offset fields []
-      structAlign = maximum $ map getAlign fieldBounds'
-      structSize = alignUp structEnd structAlign
-      structBound = (offset, structEnd, structAlign, structSize)
+      structAlign = maximum $ map getAlignment fieldBounds'
+      structSize = Size $ alignUp (coerce structEnd) (coerce structAlign)
+      structBound =
+        Field
+          { startF = offset,
+            alignmentF = Alignment structAlign,
+            sizeF = structSize,
+            layoutF = structL
+          }
    in (structBound, fieldBounds')
 
 -- bounds are in reverse . fields are in order
-getStructFieldBounds :: Int -> [Layout] -> [FieldBounds] -> (Int, [FieldBounds])
+getStructFieldBounds :: Offset -> [Layout] -> [Field] -> (Offset, [Field])
 getStructFieldBounds end [] bounds = (end, reverse bounds)
 getStructFieldBounds offset (field : fields) bounds =
   let (bound, _) = computeLayout offset field
-      end = getEnd bound
+      end = getEndNonAligned bound
    in getStructFieldBounds end fields (bound : bounds)
 
-peekField :: (Storable b) => Ptr a -> FieldBounds -> IO b
+peekField :: (Storable b) => Ptr a -> Field -> IO b
 peekField ptr bounds =
-  peekByteOff ptr (getStart bounds)
+  peekByteOff ptr (getOffset bounds)
 
-pokeField :: (Storable b) => Ptr a -> (FieldBounds, b) -> IO ()
+pokeField :: (Storable b) => Ptr a -> (Field, b) -> IO ()
 pokeField ptr (bounds, value) =
-  pokeByteOff ptr (getStart bounds) value
+  pokeByteOff ptr (getOffset bounds) value
 
-(->>) :: (Storable b) => Ptr a -> FieldBounds -> IO b
+(->>) :: (Storable b) => Ptr a -> Field -> IO b
 (->>) = peekField
 
-(<<-) :: (Storable b) => Ptr a -> (FieldBounds, b) -> IO ()
+(<<-) :: (Storable b) => Ptr a -> (Field, b) -> IO ()
 ptr <<- (field, value) = pokeField ptr (field, value)
 
 infix 8 <<-
 
 infixl 8 ->>
+
+toMaybePtr :: Ptr a -> Maybe (Ptr a)
+toMaybePtr p
+  | p == nullPtr = Nothing
+  | otherwise = Just p
+
+fromMaybePtr :: Maybe (Ptr a) -> Ptr a
+fromMaybePtr Nothing = nullPtr
+fromMaybePtr (Just p) = p
