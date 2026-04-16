@@ -19,6 +19,13 @@ isTruthy _ = True
 toValue :: Obj.ObjRef t -> Value
 toValue = ObjV . Obj.eraseObj
 
+printValue :: Value -> IO ()
+printValue value = case value of
+  ObjV anyObj -> do
+    strRepr <- Obj.showObj anyObj
+    print strRepr
+  _ -> print value
+
 -- C tagged union layout for Value
 valueStruct :: SH.Layout
 valueStruct =

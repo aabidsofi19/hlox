@@ -7,6 +7,8 @@ import Data.IORef
 -- import qualified Data.Vector.Storable as SV
 import qualified Data.Vector.Storable.Mutable as MVS
 import qualified Debug
+import GHC.IO (unsafePerformIO)
+import qualified Object as Obj
 import qualified Value
 
 maxStackSize :: Int
@@ -122,7 +124,9 @@ factorialInstruction vm = do
 returnInstruction :: RunInstruction
 returnInstruction vm = do
   val <- popStack vm
-  putStrLn $ "Return " ++ (show val)
+  putStr $ "Return: "
+  Value.printValue val
+  putStrLn ""
   pure InterpretDone
 
 runInstruction :: C.OpCode -> Vm -> IO InterpreterResult
@@ -154,6 +158,15 @@ factorialVal val = error $ typeError "Cant compute factorial for type" ++ (show 
 --
 binaryOp :: C.OpCode -> Value.Value -> Value.Value -> Value.Value
 binaryOp C.OpAdd (Value.DoubleV a) (Value.DoubleV b) = Value.DoubleV (a + b)
+-- Addition for ObjRefs is only supported for strings and performs concatanation
+binaryOp C.OpAdd (Value.ObjV objA) (Value.ObjV objB) = unsafePerformIO $ do
+  kindA <- Obj.peekObjType objA
+  kindB <- Obj.peekObjType objB
+  case (kindA, kindB) of
+    (Obj.StringK, Obj.StringK) -> do
+      let stringRef = Obj.stringConcat (Obj.unsafeToStringRef objA) (Obj.unsafeToStringRef objB)
+      pure $ Value.toValue stringRef
+    _ -> error "Can only concat strings"
 binaryOp C.OpSubtract (Value.DoubleV a) (Value.DoubleV b) = Value.DoubleV (a - b)
 binaryOp C.OpMultiply (Value.DoubleV a) (Value.DoubleV b) = Value.DoubleV (a * b)
 binaryOp C.OpDivide (Value.DoubleV a) (Value.DoubleV b) = Value.DoubleV (a / b)
@@ -161,6 +174,15 @@ binaryOp C.OpGreater (Value.DoubleV a) (Value.DoubleV b) = Value.BoolV (a > b)
 binaryOp C.OpLess (Value.DoubleV a) (Value.DoubleV b) = Value.BoolV (a < b)
 binaryOp C.OpLessEqual (Value.DoubleV a) (Value.DoubleV b) = Value.BoolV (a <= b)
 binaryOp C.OpGreaterEqual (Value.DoubleV a) (Value.DoubleV b) = Value.BoolV (a >= b)
+-- Strings equality is value equality while other objects  are compared by reference
+binaryOp C.OpEqual (Value.ObjV objA) (Value.ObjV objB) = unsafePerformIO $ do
+  kindA <- Obj.peekObjType objA
+  kindB <- Obj.peekObjType objB
+  case (kindA, kindB) of
+    (Obj.StringK, Obj.StringK) -> do
+      let areEqual = Obj.stringEqls (Obj.unsafeToStringRef objA) (Obj.unsafeToStringRef objB)
+      pure $ Value.BoolV areEqual
+    _ -> error "Can only compare objects of same type"
 binaryOp C.OpEqual a b = Value.BoolV (a == b)
 binaryOp op a b = error $ typeError "Cant perform " ++ (show op) ++ " on " ++ (show a) ++ " and " ++ (show b)
 

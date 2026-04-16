@@ -201,12 +201,14 @@ parseExpr (current : tokens) minBp errs cb =
    in loop tokens' (errs ++ errs') cb'
   where
     loop :: Lexer.Tokens -> SyntaxErrors -> CB.ChunkBuilder -> ParseResult
-    loop [] errs' cb' = (cb', [], errs')
-    loop (op : tokens') errs cb
-      | not (hasLed t) = (cb, tokens, errs)
-      | fst (bindingPower Led t) < minBp = (cb, tokens, [])
-      | otherwise =
-          let (cb', nextTokens, errs') = runTokenLed op tokens' cb
-           in loop nextTokens (errs ++ errs') cb'
-      where
-        t = Lexer.tokenType op
+    loop tokens errs cb =
+      case tokens of
+        [] -> (cb, [], errs)
+        (op : rest)
+          | not (hasLed (Lexer.tokenType op)) ->
+              (cb, tokens, errs)
+          | fst (bindingPower Led (Lexer.tokenType op)) < minBp ->
+              (cb, tokens, errs)
+          | otherwise ->
+              let (cb', tokens', errs') = runTokenLed op rest cb
+               in loop tokens' (errs ++ errs') cb'

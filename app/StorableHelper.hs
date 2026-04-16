@@ -5,10 +5,12 @@
 
 module StorableHelper where
 
-import Data.Monoid (Any)
 import Data.Proxy
 import Foreign
 import Foreign.C
+
+foreign import ccall unsafe "string.h memcmp"
+  c_memcmp :: Ptr a -> Ptr a -> CSize -> IO CInt
 
 alignUp :: Int -> Int -> Int
 alignUp offset align =
