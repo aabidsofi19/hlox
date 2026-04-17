@@ -3,9 +3,10 @@ module Parser where
 import qualified ChunkBuilder as CB
 import qualified Chunks as C
 import qualified Data.Map as Map
-import Heap (Heap)
+import Heap (Heap, pushObj)
 import qualified Lexer
 import Object (newStringObj)
+import StorableHelper (parseDouble)
 import qualified Value as V
 
 data TokenPos = Nud | Led
@@ -121,13 +122,16 @@ stringLiteral :: RunToken
 stringLiteral heap (Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.StringLiteral, Lexer.line}) tokens cb = do
   let stringObj = newStringObj lexeme
   let value = V.toValue stringObj
+  Heap.pushObj heap stringObj
   pure (CB.writeConstant value line cb, tokens, [])
 stringLiteral _ token tokens cb = pure (cb, tokens, ["Cant convert token " ++ show token ++ " to string"])
 
 numberLiteral :: RunToken
-numberLiteral heap (Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.NumberLiteral, Lexer.line}) tokens cb =
-  let value = V.DoubleV (read lexeme :: Double)
-   in pure (CB.writeConstant value line cb, tokens, [])
+numberLiteral heap (Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.NumberLiteral, Lexer.line}) tokens cb = case parseDouble lexeme of
+  Just v -> do
+    let value = V.DoubleV v
+    pure (CB.writeConstant value line cb, tokens, [])
+  Nothing -> pure (cb, tokens, ["Failed to parse number literal"])
 numberLiteral _ token tokens cb = pure (cb, tokens, ["Cant convert token " ++ show token ++ " to number"])
 
 constant :: V.Value -> RunToken

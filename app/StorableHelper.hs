@@ -5,14 +5,49 @@
 
 module StorableHelper where
 
+import qualified Data.ByteString as BS
 import Data.Coerce (coerce)
 import Data.Proxy
+import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
 import Foreign
 import Foreign.C
+import Foreign.C.Error (eRANGE)
+import Foreign.Marshal.Alloc (alloca)
+import Foreign.Storable (peek)
 import GHC.Clock (getMonotonicTime)
+import System.IO.Unsafe (unsafePerformIO)
+
+withUTF8CString :: String -> (CString -> IO a) -> IO a
+withUTF8CString s =
+  BS.useAsCString (TE.encodeUtf8 (T.pack s))
 
 foreign import ccall unsafe "string.h memcmp"
   c_memcmp :: Ptr a -> Ptr a -> CSize -> IO CInt
+
+foreign import ccall unsafe "strtod"
+  c_strtod :: CString -> Ptr CString -> IO CDouble
+
+parseDoubleIO :: String -> IO (Maybe Double)
+parseDoubleIO input =
+  withUTF8CString input $ \cstr ->
+    alloca $ \endPtrPtr -> do
+      -- call strtod
+      result <- c_strtod cstr endPtrPtr
+
+      -- get end pointer
+      endPtr <- peek endPtrPtr
+
+      -- detect "no parse"
+      if endPtr == cstr
+        then pure Nothing
+        else do
+          rest <- peekCString endPtr
+          pure (Just (realToFrac result))
+
+{-# NOINLINE parseDouble #-}
+parseDouble :: String -> Maybe Double
+parseDouble s = unsafePerformIO (parseDoubleIO s)
 
 alignUp :: Int -> Int -> Int
 alignUp offset align =
