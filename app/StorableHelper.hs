@@ -104,6 +104,8 @@ stVoidPtr = StorableType (Proxy @(Ptr ()))
 stString :: StorableType
 stString = StorableType (Proxy @CString)
 
+stWord32 = StorableType (Proxy @(Word32))
+
 fieldBoundsFrom :: Offset -> StorableType -> Field
 fieldBoundsFrom offset@(Offset offsetV) fieldType@(StorableType (_ :: Proxy a)) =
   let fieldAlignment = alignment (undefined :: a)

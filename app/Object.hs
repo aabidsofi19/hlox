@@ -3,6 +3,8 @@
 
 module Object where
 
+import Data.IORef (IORef, newIORef, readIORef, writeIORef)
+import Data.Proxy (Proxy (Proxy))
 import Foreign
 import Foreign.C (CChar (CChar), CSize (CSize), CString, newCStringLen, peekCString)
 import GHC.IO (unsafePerformIO)
@@ -26,7 +28,50 @@ tagKind _ = error "Invalid ObjType"
 newtype ObjRef (t :: ObjKind) = ObjRef (Ptr ())
   deriving (Show)
 
+newtype Heap = Heap
+  { objects :: IORef (Maybe AnyObjRef)
+  }
+
+initHeap :: IO Heap
+initHeap = do
+  head <- newIORef Nothing
+  pure Heap {objects = head}
+
+-- Return type must be ST s ObjRef, not ObjRef (it's a monadic action)
+pushObj :: Heap -> ObjRef a -> IO ()
+pushObj heap obj = do
+  head <- readIORef (objects heap)
+  pokeObjNext obj head
+  writeIORef (objects heap) (Just $ eraseObj obj)
+  pure ()
+
+freeHeap :: Heap -> IO ()
+freeHeap heap = do
+  head <- readIORef (objects heap)
+  case head of
+    Nothing -> pure ()
+    Just objRef -> do
+      next <- peekObjNext objRef
+      writeIORef (objects heap) next
+      freeObj objRef
+      freeHeap heap
+
+nullObjRef :: ObjRef t
+nullObjRef = ObjRef nullPtr
+
+instance Storable (ObjRef t) where
+  sizeOf _ = sizeOf (undefined :: Ptr ())
+  alignment _ = alignment (undefined :: Ptr ())
+  peek ptr = do
+    p <- peek (castPtr ptr :: Ptr (Ptr ()))
+    pure $ ObjRef p
+  poke ptr (ObjRef p) = do
+    poke (castPtr ptr :: Ptr (Ptr ())) p
+
 type StringRef = ObjRef StringK
+
+nullStringRef :: StringRef
+nullStringRef = nullObjRef
 
 type AnyObjRef = ObjRef AnyK
 
@@ -55,12 +100,13 @@ stringObjectStruct =
   SH.StructL
     [ objectStructLayout, -- object header
       SH.PrimL SH.stString, -- chars
-      SH.PrimL SH.stSize -- length
+      SH.PrimL SH.stSize, -- length
+      SH.PrimL SH.stWord32 -- hash
     ]
 
-stringObjectBounds, objHeaderField, lengthField, charsField :: SH.Field
-(stringObjectBounds, objHeaderField, charsField, lengthField) = case SH.computeLayout (SH.Offset 0) stringObjectStruct of
-  (st, [objF, charsF, lengthF]) -> (st, objF, charsF, lengthF)
+stringObjectBounds, objHeaderField, lengthField, charsField, hashField :: SH.Field
+(stringObjectBounds, objHeaderField, charsField, lengthField, hashField) = case SH.computeLayout (SH.Offset 0) stringObjectStruct of
+  (st, [objF, charsF, lengthF, hashF]) -> (st, objF, charsF, lengthF, hashF)
   _ -> error "Failed to computeLayout  for stringObject"
 
 -- ObjHeader Medthos . object headers should always start at 0
@@ -86,12 +132,14 @@ pokeObjNext (ObjRef ptr) mbNext =
     Nothing -> ptr <<- (objNextField, nullPtr)
     Just (ObjRef next) -> ptr <<- (objNextField, next)
 
-allocateObject :: Int -> ObjKind -> IO (ObjRef t)
-allocateObject size kind = do
+allocateObject :: Heap -> Int -> ObjKind -> IO (ObjRef t)
+allocateObject heap size kind = do
   ptr <- mallocBytes size
   let objRef = ObjRef ptr
   pokeObjType objRef kind
   pokeObjNext objRef Nothing
+  -- push to heap
+  pushObj heap objRef
   pure objRef
 
 -- constructors
@@ -99,15 +147,28 @@ allocateObject size kind = do
 toVoidPtr :: Ptr a -> Ptr ()
 toVoidPtr = castPtr
 
-{-# NOINLINE newStringObj #-}
-newStringObj :: String -> StringRef
-newStringObj string = unsafePerformIO $ do
-  strobj@(ObjRef ptr) <- allocateObject (SH.getSize stringObjectBounds) StringK
+type Hash = Word32
 
+{-# NOINLINE newStringObj #-}
+newStringObj :: Heap -> String -> StringRef
+newStringObj heap string = unsafePerformIO $ do
   (chars, len) <- newCStringLen string
+  takeString heap chars len
+
+-- takes ownership of the chars
+takeString :: Heap -> CString -> Int -> IO StringRef
+takeString heap chars len = do
+  allocateString heap chars len 0
+
+allocateString :: Heap -> CString -> Int -> Hash -> IO StringRef
+allocateString heap chars len hash = do
+  strobj@(ObjRef ptr) <- allocateObject heap (SH.getSize stringObjectBounds) StringK
+
   -- write data
   ptr <<- (charsField, chars)
   ptr <<- (lengthField, fromIntegral len :: CSize)
+  ptr <<- (hashField, hash)
+
   pure strobj
 
 peekLength :: StringRef -> Int
@@ -131,8 +192,8 @@ stringEqls (ObjRef ptrA) (ObjRef ptrB) = unsafePerformIO $ do
       pure (cmp == 0)
 
 {-# NOINLINE stringConcat #-}
-stringConcat :: StringRef -> StringRef -> StringRef
-stringConcat (ObjRef ptrA) (ObjRef ptrB) = unsafePerformIO $ do
+stringConcat :: Heap -> StringRef -> StringRef -> StringRef
+stringConcat heap (ObjRef ptrA) (ObjRef ptrB) = unsafePerformIO $ do
   lenA <- ptrA ->> lengthField
   lenB <- ptrB ->> lengthField
   charsA <- ptrA ->> charsField :: IO CString
@@ -144,12 +205,7 @@ stringConcat (ObjRef ptrA) (ObjRef ptrB) = unsafePerformIO $ do
   copyBytes (chars `plusPtr` lenA) charsB lenB
   pokeByteOff chars newLen (0 :: CChar)
 
-  strPtr <- mallocBytes (SH.getSize stringObjectBounds)
-  let strRef = ObjRef strPtr
-  pokeObjType strRef StringK
-  strPtr <<- (lengthField, newLen)
-  strPtr <<- (charsField, chars)
-  pure strRef
+  takeString heap chars newLen
 
 instance Eq (ObjRef t) where
   objA == objB = referenceEq objA objB

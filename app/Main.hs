@@ -3,8 +3,8 @@ import Chunks (evaluateChunk)
 import qualified Chunks
 import Data.Function ((&))
 import Debug (disassembleChunk)
-import Heap (Heap, freeHeap, initHeap)
 import Lexer (scanTokens)
+import Object (Heap, freeHeap, initHeap)
 import qualified Parser
 import System.CPUTime
 import System.Environment (getArgs)
@@ -44,7 +44,7 @@ run code =
 
             let diff = fromIntegral (vmStartTime - startTime) / (1e9) -- in ms
             putStrLn $ "CPU time in Compilation: " ++ show diff ++ " ms"
-            result <- Vm.interpret chunk
+            result <- Vm.interpret chunk heap
 
             end <- getCPUTime
             let diff = fromIntegral (end - vmStartTime) / (1e9) -- in ms
@@ -111,7 +111,8 @@ main = do
       let chunk = testChunk
       disassembleChunk chunk "Test"
       putStrLn "\nRunnning Vm"
-      res <- Vm.interpret chunk
+      heap <- initHeap
+      res <- Vm.interpret chunk heap
       print res
       return ()
     [fileName] -> runFile fileName

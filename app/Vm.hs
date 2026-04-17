@@ -18,15 +18,16 @@ data Vm = Vm
   { chunk :: C.Chunk,
     ipRef :: IORef Int,
     stack :: MVS.IOVector Value.Value,
-    stackTop :: IORef Int
+    stackTop :: IORef Int,
+    heap :: Obj.Heap
   }
 
-initVm :: C.Chunk -> IO (Vm)
-initVm chunk = do
+initVm :: C.Chunk -> Obj.Heap -> IO Vm
+initVm chunk heap = do
   ipRef <- newIORef 0
   stackArr <- MVS.new maxStackSize
   top <- newIORef 0
-  pure $ Vm chunk ipRef stackArr top
+  pure $ Vm chunk ipRef stackArr top heap
 
 pushStack :: Value.Value -> Vm -> IO ()
 pushStack value vm = do
@@ -51,9 +52,9 @@ popStack vm@(Vm {stack}) = do
 data InterpreterResult = InterpretDone | InterpretOk | InterpretCompileError | InterpreteRuntimeError
   deriving (Show, Eq)
 
-interpret :: C.Chunk -> IO InterpreterResult
-interpret ch = do
-  vm <- initVm ch
+interpret :: C.Chunk -> Obj.Heap -> IO InterpreterResult
+interpret ch heap = do
+  vm <- initVm ch heap
   run vm
 
 run :: Vm -> IO InterpreterResult
@@ -96,7 +97,7 @@ binaryInstruction :: C.OpCode -> RunInstruction
 binaryInstruction opcode vm = do
   right <- popStack vm
   left <- popStack vm
-  let res = binaryOp opcode left right
+  res <- binaryOp vm opcode left right
   pushStack res vm
   pure InterpretOk
 
@@ -156,26 +157,17 @@ factorialVal val = error $ typeError "Cant compute factorial for type" ++ (show 
 --
 
 --
-binaryOp :: C.OpCode -> Value.Value -> Value.Value -> Value.Value
-binaryOp C.OpAdd (Value.DoubleV a) (Value.DoubleV b) = Value.DoubleV (a + b)
--- Addition for ObjRefs is only supported for strings and performs concatanation
-binaryOp C.OpAdd (Value.ObjV objA) (Value.ObjV objB) = unsafePerformIO $ do
-  kindA <- Obj.peekObjType objA
-  kindB <- Obj.peekObjType objB
-  case (kindA, kindB) of
-    (Obj.StringK, Obj.StringK) -> do
-      let stringRef = Obj.stringConcat (Obj.unsafeToStringRef objA) (Obj.unsafeToStringRef objB)
-      pure $ Value.toValue stringRef
-    _ -> error "Can only concat strings"
-binaryOp C.OpSubtract (Value.DoubleV a) (Value.DoubleV b) = Value.DoubleV (a - b)
-binaryOp C.OpMultiply (Value.DoubleV a) (Value.DoubleV b) = Value.DoubleV (a * b)
-binaryOp C.OpDivide (Value.DoubleV a) (Value.DoubleV b) = Value.DoubleV (a / b)
-binaryOp C.OpGreater (Value.DoubleV a) (Value.DoubleV b) = Value.BoolV (a > b)
-binaryOp C.OpLess (Value.DoubleV a) (Value.DoubleV b) = Value.BoolV (a < b)
-binaryOp C.OpLessEqual (Value.DoubleV a) (Value.DoubleV b) = Value.BoolV (a <= b)
-binaryOp C.OpGreaterEqual (Value.DoubleV a) (Value.DoubleV b) = Value.BoolV (a >= b)
+binaryOp :: Vm -> C.OpCode -> Value.Value -> Value.Value -> IO Value.Value
+binaryOp _ C.OpAdd (Value.DoubleV a) (Value.DoubleV b) = pure $ Value.DoubleV (a + b)
+binaryOp _ C.OpSubtract (Value.DoubleV a) (Value.DoubleV b) = pure $ Value.DoubleV (a - b)
+binaryOp _ C.OpMultiply (Value.DoubleV a) (Value.DoubleV b) = pure $ Value.DoubleV (a * b)
+binaryOp _ C.OpDivide (Value.DoubleV a) (Value.DoubleV b) = pure $ Value.DoubleV (a / b)
+binaryOp _ C.OpGreater (Value.DoubleV a) (Value.DoubleV b) = pure $ Value.BoolV (a > b)
+binaryOp _ C.OpLess (Value.DoubleV a) (Value.DoubleV b) = pure $ Value.BoolV (a < b)
+binaryOp _ C.OpLessEqual (Value.DoubleV a) (Value.DoubleV b) = pure $ Value.BoolV (a <= b)
+binaryOp _ C.OpGreaterEqual (Value.DoubleV a) (Value.DoubleV b) = pure $ Value.BoolV (a >= b)
 -- Strings equality is value equality while other objects  are compared by reference
-binaryOp C.OpEqual (Value.ObjV objA) (Value.ObjV objB) = unsafePerformIO $ do
+binaryOp _ C.OpEqual (Value.ObjV objA) (Value.ObjV objB) = do
   kindA <- Obj.peekObjType objA
   kindB <- Obj.peekObjType objB
   case (kindA, kindB) of
@@ -183,8 +175,18 @@ binaryOp C.OpEqual (Value.ObjV objA) (Value.ObjV objB) = unsafePerformIO $ do
       let areEqual = Obj.stringEqls (Obj.unsafeToStringRef objA) (Obj.unsafeToStringRef objB)
       pure $ Value.BoolV areEqual
     _ -> error "Can only compare objects of same type"
-binaryOp C.OpEqual a b = Value.BoolV (a == b)
-binaryOp op a b = error $ typeError "Cant perform " ++ (show op) ++ " on " ++ (show a) ++ " and " ++ (show b)
+
+-- Addition for ObjRefs is only supported for strings and performs concatanation
+binaryOp vm C.OpAdd (Value.ObjV objA) (Value.ObjV objB) = do
+  kindA <- Obj.peekObjType objA
+  kindB <- Obj.peekObjType objB
+  case (kindA, kindB) of
+    (Obj.StringK, Obj.StringK) -> do
+      let stringRef = Obj.stringConcat (heap vm) (Obj.unsafeToStringRef objA) (Obj.unsafeToStringRef objB)
+      pure $ Value.toValue stringRef
+    _ -> error "Can only concat strings"
+binaryOp _ C.OpEqual a b = pure $ Value.BoolV (a == b)
+binaryOp _ op a b = error $ typeError "Cant perform " ++ (show op) ++ " on " ++ (show a) ++ " and " ++ (show b)
 
 unaryOp :: C.OpCode -> Value.Value -> Value.Value
 unaryOp C.OpNot a = Value.BoolV (not (Value.isTruthy a))

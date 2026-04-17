@@ -3,9 +3,8 @@ module Parser where
 import qualified ChunkBuilder as CB
 import qualified Chunks as C
 import qualified Data.Map as Map
-import Heap (Heap, pushObj)
 import qualified Lexer
-import Object (newStringObj)
+import Object (Heap, newStringObj)
 import StorableHelper (parseDouble)
 import qualified Value as V
 
@@ -120,9 +119,8 @@ grouping heap _ tokens cb = do
 
 stringLiteral :: RunToken
 stringLiteral heap (Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.StringLiteral, Lexer.line}) tokens cb = do
-  let stringObj = newStringObj lexeme
+  let stringObj = newStringObj heap lexeme
   let value = V.toValue stringObj
-  Heap.pushObj heap stringObj
   pure (CB.writeConstant value line cb, tokens, [])
 stringLiteral _ token tokens cb = pure (cb, tokens, ["Cant convert token " ++ show token ++ " to string"])
 

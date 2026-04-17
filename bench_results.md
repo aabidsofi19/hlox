@@ -42,3 +42,20 @@ CPU time in Compilation: 1162.663227 ms
 Return DoubleV NaN
 CPU time in Vm: 89.675637 ms
 InterpretOk
+
+## Enable strict struct fields ( compile time has increased now because it was lazy prev)
+221
+1500002
+CPU time in Compilation: 1640.33894 ms
+Return DoubleV NaN
+CPU time in Vm: 41.176995 ms
+InterpretOk
+
+## Strict value
+[9 of 9] Linking /home/aabid/code/hlox/dist-newstyle/build/x86_64-linux/ghc-9.8.4/hlox-0.1.0.0/x/hlox/build/hlox/hlox [Objects changed]
+221
+1500002
+CPU time in Compilation: 1378.281739 ms
+Return DoubleV NaN
+CPU time in Vm: 67.12173 ms
+InterpretOk
