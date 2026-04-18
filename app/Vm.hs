@@ -166,15 +166,15 @@ binaryOp _ C.OpGreater (Value.DoubleV a) (Value.DoubleV b) = pure $ Value.BoolV 
 binaryOp _ C.OpLess (Value.DoubleV a) (Value.DoubleV b) = pure $ Value.BoolV (a < b)
 binaryOp _ C.OpLessEqual (Value.DoubleV a) (Value.DoubleV b) = pure $ Value.BoolV (a <= b)
 binaryOp _ C.OpGreaterEqual (Value.DoubleV a) (Value.DoubleV b) = pure $ Value.BoolV (a >= b)
--- Strings equality is value equality while other objects  are compared by reference
-binaryOp _ C.OpEqual (Value.ObjV objA) (Value.ObjV objB) = do
-  kindA <- Obj.peekObjType objA
-  kindB <- Obj.peekObjType objB
-  case (kindA, kindB) of
-    (Obj.StringK, Obj.StringK) -> do
-      let areEqual = Obj.stringEqls (Obj.unsafeToStringRef objA) (Obj.unsafeToStringRef objB)
-      pure $ Value.BoolV areEqual
-    _ -> error "Can only compare objects of same type"
+-- Strings equality is value equality while other objects  are compared by reference ( strings are intened no need for this now)
+-- binaryOp _ C.OpEqual (Value.ObjV objA) (Value.ObjV objB) = do
+--   kindA <- Obj.peekObjType objA
+--   kindB <- Obj.peekObjType objB
+--   case (kindA, kindB) of
+--     (Obj.StringK, Obj.StringK) -> do
+--       let areEqual = Obj.stringEqls (Obj.unsafeToStringRef objA) (Obj.unsafeToStringRef objB)
+--       pure $ Value.BoolV areEqual
+--     _ -> error "Can only compare objects of same type"
 
 -- Addition for ObjRefs is only supported for strings and performs concatanation
 binaryOp vm C.OpAdd (Value.ObjV objA) (Value.ObjV objB) = do

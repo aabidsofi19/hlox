@@ -38,7 +38,7 @@ data Heap = Heap
 initHeap :: IO Heap
 initHeap = do
   head <- newIORef Nothing
-  strings <- HashTable.initTable 200 nullStringRef False True (Just stringEqls)
+  strings <- HashTable.initTable 200 nullStringRef False True
   pure Heap {objects = head, strings = strings}
 
 -- Return type must be ST s ObjRef, not ObjRef (it's a monadic action)
@@ -162,10 +162,24 @@ newStringObj heap string = unsafePerformIO $ do
 -- takes ownership of the chars
 takeString :: Heap -> CString -> Int -> IO StringRef
 takeString heap chars len = do
-  allocateString heap chars len (hashString chars len)
+  let hash = hashString chars len
+  let hashInt = fromIntegral hash :: Int
+
+  -- check if already interned
+  (_, entry) <- HashTable.findEntry_ chars hashInt (stringValueEq_ hashInt len) (strings heap)
+  if HashTable.isNilEntry entry (strings heap)
+    then do
+      -- if not found then intern
+      strRef <- allocateString heap chars len hash
+      HashTable.tableSet strRef True (strings heap)
+      pure strRef
+    else do
+      -- else return the interned ref and cleanup chars
+      free chars -- clean up chars mem as we take the ownership . else we will leak memory
+      pure $ HashTable.entryKey entry -- return interned and free chars
 
 allocateString :: Heap -> CString -> Int -> Hash -> IO StringRef
-allocateString heap chars len hash = do
+allocateString heap@(Heap {strings}) chars len hash = do
   strobj@(ObjRef ptr) <- allocateObject heap (SH.getSize stringObjectBounds) StringK
 
   -- write data
@@ -178,25 +192,28 @@ allocateString heap chars len hash = do
 peekLength :: StringRef -> Int
 peekLength (ObjRef ptr) = unsafePerformIO $ ptr ->> lengthField
 
+peekChars :: StringRef -> CString
+peekChars (ObjRef ptr) = unsafePerformIO $ ptr ->> charsField
+
 peekHash :: StringRef -> Int
 peekHash (ObjRef ptr) = unsafePerformIO $ ptr ->> hashField
 
 referenceEq :: ObjRef t -> ObjRef t -> Bool
 referenceEq (ObjRef a) (ObjRef b) = a == b
 
-stringEqls :: StringRef -> StringRef -> Bool
-stringEqls (ObjRef ptrA) (ObjRef ptrB) = unsafePerformIO $ do
-  charsA <- ptrA ->> charsField :: IO CString
-  charsB <- ptrB ->> charsField :: IO CString
-  sizeA <- ptrA ->> lengthField :: IO CSize
-  sizeB <- ptrB ->> lengthField :: IO CSize
+stringValueEq :: StringRef -> StringRef -> Bool
+stringValueEq strA strB = stringValueEq_ (peekHash strA) (peekLength strA) (peekChars strA) strB
 
-  if sizeA /= sizeB
-    then
-      pure False
-    else do
-      cmp <- SH.c_memcmp charsA charsB sizeA
-      pure (cmp == 0)
+stringValueEq_ :: Int -> Int -> CString -> StringRef -> Bool
+stringValueEq_ !hash !len !chars !stringObj =
+  peekLength stringObj == len
+    && peekHash stringObj == hash
+    && cStringEqls len chars (peekChars stringObj)
+
+cStringEqls :: Int -> CString -> CString -> Bool
+cStringEqls len charsA charsB = unsafePerformIO $ do
+  cmp <- SH.c_memcmp charsA charsB $ fromIntegral len
+  pure (cmp == 0)
 
 {-# NOINLINE stringConcat #-}
 stringConcat :: Heap -> StringRef -> StringRef -> StringRef

@@ -13,12 +13,15 @@ import GHC.Float (divideFloat)
 import GHC.Generics (Rec0)
 import GHC.IO (unsafePerformIO)
 import GHC.IO.Device (SeekMode (AbsoluteSeek))
+import Type.Reflection (SomeTypeRep)
 
 -- if the arrays are over this loadFactor ( count/capacity) we grow the table
 maxLoadFactor :: Float
 maxLoadFactor = 0.75
 
-type CustomKeyEq k = Maybe (k -> k -> Bool)
+type KeyEq k = (k -> k -> Bool)
+
+type HashFn k = (k -> Int)
 
 -- A hashtable doesnt own its entries
 data HashTable k v = HashTable
@@ -28,12 +31,11 @@ data HashTable k v = HashTable
     values :: MV.IOVector v,
     emptyKey :: !k,
     emptyValue :: !v,
-    tombstoneValue :: !v,
-    customKeyEq :: CustomKeyEq k
+    tombstoneValue :: !v
   }
 
 class Hash k where
-  hash :: k -> Int
+  hash :: HashFn k
 
 type Key k = (Eq k, Hash k, Storable k)
 
@@ -45,11 +47,15 @@ entryKey (key, _) = key
 
 entryValue (_, value) = value
 
-isTombstoneEntry :: (Key k, Value v) => Entry k v -> HashTable k v -> Bool
+isTombstoneEntry :: (Eq k, Eq v) => Entry k v -> HashTable k v -> Bool
 isTombstoneEntry (key, value) table = key == emptyKey table && value == tombstoneValue table
 
-isEmptyEntry :: (Key k, Value v) => Entry k v -> HashTable k v -> Bool
+isEmptyEntry :: (Eq k, Eq v) => Entry k v -> HashTable k v -> Bool
 isEmptyEntry (key, value) table = key == emptyKey table && value == emptyValue table
+
+-- if a entry is either empty or tombstoned
+isNilEntry :: (Eq k, Eq v) => Entry k v -> HashTable k v -> Bool
+isNilEntry (key, value) table = key == emptyKey table
 
 {-# INLINE loadFactor #-}
 loadFactor :: HashTable k v -> IO Float
@@ -58,8 +64,8 @@ loadFactor (HashTable {capacityRef, countRef}) = do
   count <- readIORef countRef
   pure (fromIntegral count / fromIntegral cap)
 
-initTable :: (Key k, Value v) => Int -> k -> v -> v -> CustomKeyEq k -> IO (HashTable k v)
-initTable initCapacity emptyKey emptyValue tombstoneValue customKeyEq = do
+initTable :: (Key k, Value v) => Int -> k -> v -> v -> IO (HashTable k v)
+initTable initCapacity emptyKey emptyValue tombstoneValue = do
   keys <- MV.new initCapacity
   values <- MV.new initCapacity
   count <- newIORef 0
@@ -73,8 +79,7 @@ initTable initCapacity emptyKey emptyValue tombstoneValue customKeyEq = do
             values = values,
             emptyKey = emptyKey,
             emptyValue = emptyValue,
-            tombstoneValue = tombstoneValue,
-            customKeyEq = customKeyEq
+            tombstoneValue = tombstoneValue
           }
   -- init entries to null
   resetTable table
@@ -159,7 +164,7 @@ copyTable source@(HashTable {capacityRef, keys, values, countRef}) = do
   pure source {capacityRef = copiedCap, countRef = copiedCount, keys = copiedKeys, values = copiedValues}
 
 {-# INLINE getEntry #-}
-getEntry :: (Key k, Value v) => Int -> HashTable k v -> IO (Entry k v)
+getEntry :: (Storable k, Storable v) => Int -> HashTable k v -> IO (Entry k v)
 getEntry idx table@(HashTable {keys, values}) = do
   k <- MV.read keys idx
   v <- MV.read values idx
@@ -172,36 +177,67 @@ writeEntryAtIdx idx (key, value) table@(HashTable {keys, values}) = do
   MV.write values idx value
 
 findEntry :: (Key k, Value v) => k -> HashTable k v -> IO (Int, Entry k v)
-findEntry key table@(HashTable {keys, values, countRef, capacityRef, customKeyEq}) = do
+findEntry key table = findEntry_ key (hash key) (==) table
+
+-- capacity <- readIORef capacityRef
+-- loadF <- loadFactor table
+--
+-- when (loadF > maxLoadFactor) $ do
+--   error "HashTable overflow" -- this should never happen and indicates a bug with the implementation
+-- let index = hash key `mod` capacity
+--
+-- let keyEq = case customKeyEq of
+--       Nothing -> (==)
+--       Just f -> f
+--
+-- probe capacity table key index Nothing keyEq
+-- where
+--   nextIdx !idx !cap = (idx + 1) `mod` cap
+--
+--   probe :: (Key k, Value v) => Int -> HashTable k v -> k -> Int -> Maybe (Int, Entry k v) -> (k -> k -> Bool) -> IO (Int, Entry k v)
+--   probe !cap !table !key !idx !tombstone keyEq = do
+--     !entry <- getEntry idx table
+--
+--     case entry of
+--       _ -- if current entry is the first tombstone to be found we store the tombstone and probe forward
+--         | isTombstoneEntry entry table && isNothing tombstone ->
+--             probe cap table key (nextIdx idx cap) (Just (idx, entry)) keyEq
+--       -- if we reached and empty entry we check if we had prev found a tombstone then we return it else the entry
+--       -- this helps reuse the tombstone for inserts without breaking the probe chain
+--       _ | isEmptyEntry entry table -> case tombstone of
+--         Just t -> pure t
+--         _ -> pure (idx, entry)
+--       -- if we found the key we return the entry
+--       _ | keyEq (entryKey entry) key -> pure (idx, entry)
+--       -- otherwise we have a collision with filled entry and we probe forward
+--       _ -> probe cap table key (nextIdx idx cap) tombstone keyEq
+
+findEntry_ :: (Key k, Value v, Storable a, Eq a) => a -> Int -> (a -> k -> Bool) -> HashTable k v -> IO (Int, Entry k v)
+findEntry_ needle hash keyEq table@(HashTable {keys, values, countRef, capacityRef}) = do
   capacity <- readIORef capacityRef
   loadF <- loadFactor table
 
   when (loadF > maxLoadFactor) $ do
     error "HashTable overflow" -- this should never happen and indicates a bug with the implementation
-  let index = hash key `mod` capacity
+  let index = hash `mod` capacity
 
-  let keyEq = case customKeyEq of
-        Nothing -> (==)
-        Just f -> f
+  let probe !cap !table !needle !idx !tombstone = do
+        !entry <- getEntry idx table
 
-  probe capacity table key index Nothing keyEq
+        case entry of
+          _ -- if current entry is the first tombstone to be found we store the tombstone and probe forward
+            | isTombstoneEntry entry table && isNothing tombstone ->
+                probe cap table needle (nextIdx idx cap) (Just (idx, entry))
+          -- if we reached and empty entry we check if we had prev found a tombstone then we return it else the entry
+          -- this helps reuse the tombstone for inserts without breaking the probe chain
+          _ | isEmptyEntry entry table -> case tombstone of
+            Just t -> pure t
+            _ -> pure (idx, entry)
+          -- if we found the key we return the entry
+          _ | keyEq needle $ entryKey entry -> pure (idx, entry)
+          -- otherwise we have a collision with filled entry and we probe forward
+          _ -> probe cap table needle (nextIdx idx cap) tombstone
+
+  probe capacity table needle index Nothing
   where
     nextIdx !idx !cap = (idx + 1) `mod` cap
-
-    probe :: (Key k, Value v) => Int -> HashTable k v -> k -> Int -> Maybe (Int, Entry k v) -> (k -> k -> Bool) -> IO (Int, Entry k v)
-    probe !cap !table !key !idx !tombstone keyEq = do
-      !entry <- getEntry idx table
-
-      case entry of
-        _ -- if current entry is the first tombstone to be found we store the tombstone and probe forward
-          | isTombstoneEntry entry table && isNothing tombstone ->
-              probe cap table key (nextIdx idx cap) (Just (idx, entry)) keyEq
-        -- if we reached and empty entry we check if we had prev found a tombstone then we return it else the entry
-        -- this helps reuse the tombstone for inserts without breaking the probe chain
-        _ | isEmptyEntry entry table -> case tombstone of
-          Just t -> pure t
-          _ -> pure (idx, entry)
-        -- if we found the key we return the entry
-        _ | keyEq (entryKey entry) key -> pure (idx, entry)
-        -- otherwise we have a collision with filled entry and we probe forward
-        _ -> probe cap table key (nextIdx idx cap) tombstone keyEq
