@@ -158,7 +158,7 @@ newStringObj heap string = unsafePerformIO $ do
 -- takes ownership of the chars
 takeString :: Heap -> CString -> Int -> IO StringRef
 takeString heap chars len = do
-  allocateString heap chars len 0
+  allocateString heap chars len (hashString chars len)
 
 allocateString :: Heap -> CString -> Int -> Hash -> IO StringRef
 allocateString heap chars len hash = do
@@ -173,6 +173,9 @@ allocateString heap chars len hash = do
 
 peekLength :: StringRef -> Int
 peekLength (ObjRef ptr) = unsafePerformIO $ ptr ->> lengthField
+
+peekHash :: StringRef -> Int
+peekHash (ObjRef ptr) = unsafePerformIO $ ptr ->> hashField
 
 referenceEq :: ObjRef t -> ObjRef t -> Bool
 referenceEq (ObjRef a) (ObjRef b) = a == b
@@ -206,6 +209,16 @@ stringConcat heap (ObjRef ptrA) (ObjRef ptrB) = unsafePerformIO $ do
   pokeByteOff chars newLen (0 :: CChar)
 
   takeString heap chars newLen
+
+-- FNV-1a hash function ( fast , crytographically unsafe)
+hashString :: CString -> Int -> Hash
+hashString chars len = foldl hashChar (2166136261 :: Hash) [0 .. len]
+  where
+    hashChar :: Hash -> Int -> Hash
+    hashChar hash idx = unsafePerformIO $ do
+      -- safe because strings are immutable
+      char <- peekByteOff chars idx :: IO CChar
+      pure ((hash `xor` fromIntegral char) * 16777619)
 
 instance Eq (ObjRef t) where
   objA == objB = referenceEq objA objB

@@ -193,3 +193,14 @@ toMaybePtr p
 fromMaybePtr :: Maybe (Ptr a) -> Ptr a
 fromMaybePtr Nothing = nullPtr
 fromMaybePtr (Just p) = p
+
+{-# INLINE forCArray #-}
+forCArray :: (Storable a) => Ptr a -> Int -> (a -> IO ()) -> IO ()
+forCArray !ptr0 !len f = go 0
+  where
+    go !i
+      | i >= len = pure ()
+      | otherwise = do
+          x <- peekElemOff ptr0 i
+          f x
+          go (i + 1)
