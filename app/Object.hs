@@ -8,6 +8,8 @@ import Data.Proxy (Proxy (Proxy))
 import Foreign
 import Foreign.C (CChar (CChar), CSize (CSize), CString, newCStringLen, peekCString)
 import GHC.IO (unsafePerformIO)
+import HashTable (HashTable (HashTable))
+import qualified HashTable
 import StorableHelper (stInt, (->>), (<<-))
 import qualified StorableHelper as SH
 
@@ -28,14 +30,16 @@ tagKind _ = error "Invalid ObjType"
 newtype ObjRef (t :: ObjKind) = ObjRef (Ptr ())
   deriving (Show)
 
-newtype Heap = Heap
-  { objects :: IORef (Maybe AnyObjRef)
+data Heap = Heap
+  { objects :: IORef (Maybe AnyObjRef),
+    strings :: HashTable.HashTable StringRef Bool -- interned strings
   }
 
 initHeap :: IO Heap
 initHeap = do
   head <- newIORef Nothing
-  pure Heap {objects = head}
+  strings <- HashTable.initTable 200 nullStringRef False True (Just stringEqls)
+  pure Heap {objects = head, strings = strings}
 
 -- Return type must be ST s ObjRef, not ObjRef (it's a monadic action)
 pushObj :: Heap -> ObjRef a -> IO ()
@@ -219,6 +223,13 @@ hashString chars len = foldl hashChar (2166136261 :: Hash) [0 .. len]
       -- safe because strings are immutable
       char <- peekByteOff chars idx :: IO CChar
       pure ((hash `xor` fromIntegral char) * 16777619)
+
+instance HashTable.Hash (ObjRef t) where
+  hash obj@(ObjRef ptr) = unsafePerformIO $ do
+    objType <- peekObjType obj
+    case objType of
+      StringK -> pure $ peekHash (ObjRef ptr)
+      _ -> pure $ fromIntegral (ptrToWordPtr ptr)
 
 instance Eq (ObjRef t) where
   objA == objB = referenceEq objA objB

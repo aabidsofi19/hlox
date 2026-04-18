@@ -1,3 +1,5 @@
+{-# LANGUAGE ConstraintKinds #-}
+
 module HashTable where
 
 import Control.Monad (forM, forM_, when)
@@ -11,83 +13,82 @@ import GHC.Float (divideFloat)
 import GHC.Generics (Rec0)
 import GHC.IO (unsafePerformIO)
 import GHC.IO.Device (SeekMode (AbsoluteSeek))
-import Object (ObjRef (ObjRef))
-import qualified Object as Obj
-import qualified Value
 
 -- if the arrays are over this loadFactor ( count/capacity) we grow the table
 maxLoadFactor :: Float
 maxLoadFactor = 0.75
 
+type CustomKeyEq k = Maybe (k -> k -> Bool)
+
 -- A hashtable doesnt own its entries
-data HashTable = HashTable
+data HashTable k v = HashTable
   { capacityRef :: {-# UNPACK #-} !(IORef Int),
     countRef :: {-# UNPACK #-} !(IORef Int),
-    keys :: MV.IOVector Obj.StringRef,
-    values :: MV.IOVector Value.Value
+    keys :: MV.IOVector k,
+    values :: MV.IOVector v,
+    emptyKey :: !k,
+    emptyValue :: !v,
+    tombstoneValue :: !v,
+    customKeyEq :: CustomKeyEq k
   }
 
-nullKey :: Obj.StringRef
-nullKey = Obj.nullStringRef
+class Hash k where
+  hash :: k -> Int
 
-nullValue = Value.NilV
+type Key k = (Eq k, Hash k, Storable k)
 
-tombstoneKey = nullKey
+type Value v = (Eq v, Storable v)
 
-tombstoneValue = Value.BoolV False
-
-type Entry = (Obj.StringRef, Value.Value)
+type Entry k v = (k, v)
 
 entryKey (key, _) = key
 
 entryValue (_, value) = value
 
-isTombstoneEntry :: Entry -> Bool
-isTombstoneEntry (key, value) = key == tombstoneKey && value == tombstoneValue
+isTombstoneEntry :: (Key k, Value v) => Entry k v -> HashTable k v -> Bool
+isTombstoneEntry (key, value) table = key == emptyKey table && value == tombstoneValue table
 
-isEmptyEntry :: Entry -> Bool
-isEmptyEntry (key, value) = key == nullKey && value == nullValue
+isEmptyEntry :: (Key k, Value v) => Entry k v -> HashTable k v -> Bool
+isEmptyEntry (key, value) table = key == emptyKey table && value == emptyValue table
 
 {-# INLINE loadFactor #-}
-loadFactor :: HashTable -> IO Float
+loadFactor :: HashTable k v -> IO Float
 loadFactor (HashTable {capacityRef, countRef}) = do
   cap <- readIORef capacityRef
   count <- readIORef countRef
   pure (fromIntegral count / fromIntegral cap)
 
-initTable :: Int -> IO HashTable
-initTable initCapacity = do
+initTable :: (Key k, Value v) => Int -> k -> v -> v -> CustomKeyEq k -> IO (HashTable k v)
+initTable initCapacity emptyKey emptyValue tombstoneValue customKeyEq = do
   keys <- MV.new initCapacity
   values <- MV.new initCapacity
   count <- newIORef 0
   cap <- newIORef initCapacity
 
-  let table = HashTable {capacityRef = cap, countRef = count, keys = keys, values = values}
+  let table =
+        HashTable
+          { capacityRef = cap,
+            countRef = count,
+            keys = keys,
+            values = values,
+            emptyKey = emptyKey,
+            emptyValue = emptyValue,
+            tombstoneValue = tombstoneValue,
+            customKeyEq = customKeyEq
+          }
   -- init entries to null
   resetTable table
 
   pure table
 
-writeEntry :: Int -> Obj.StringRef -> Value.Value -> HashTable -> IO ()
-writeEntry idx key value table@(HashTable {countRef, keys, values}) = do
-  MV.write keys idx key
-  MV.write values idx value
-
-  if key == nullKey
-    then pure ()
-    else do
-      count <- readIORef countRef
-      writeIORef countRef (count + 1)
-      pure ()
-
-tableSet :: Obj.StringRef -> Value.Value -> HashTable -> IO ()
+tableSet :: (Key k, Value v) => k -> v -> HashTable k v -> IO ()
 tableSet key value table@(HashTable {countRef, keys, values}) = do
   loadF <- loadFactor table
   when (loadF >= maxLoadFactor) $ do
     growTable table
 
   (idx, entry) <- findEntry key table
-  let isNewEntry = isEmptyEntry entry
+  let isNewEntry = isEmptyEntry entry table
 
   when isNewEntry $ do
     -- only update the count when the cell is empty
@@ -95,28 +96,28 @@ tableSet key value table@(HashTable {countRef, keys, values}) = do
 
   writeEntryAtIdx idx (key, value) table
 
-tableGet :: Obj.StringRef -> HashTable -> IO (Maybe Entry)
+tableGet :: (Key k, Value v) => k -> HashTable k v -> IO (Maybe (Entry k v))
 tableGet key table = do
   count <- readIORef (countRef table)
   if count == 0
     then pure Nothing
     else do
       (_, entry@(key, _)) <- findEntry key table
-      if key == nullKey
+      if key == emptyKey table
         then pure Nothing
         else pure (Just entry)
 
-tableDelete :: Obj.StringRef -> HashTable -> IO Bool
+tableDelete :: (Key k, Value v) => k -> HashTable k v -> IO Bool
 tableDelete key table = do
   (idx, entry) <- findEntry key table
 
   if entryKey entry == key
     then do
-      writeEntryAtIdx idx (tombstoneKey, tombstoneValue) table
+      writeEntryAtIdx idx (emptyKey table, tombstoneValue table) table
       pure True
     else pure False -- entry not present nothing to do
 
-growTable :: HashTable -> IO ()
+growTable :: (Key k, Value v) => HashTable k v -> IO ()
 growTable table = do
   oldCap <- readIORef (capacityRef table)
   let newCap = oldCap * 2
@@ -137,14 +138,14 @@ growTable table = do
       v <- MV.read (values oldTable) idx
       tableSet k v table
 
-resetTable :: HashTable -> IO ()
+resetTable :: (Key k, Value v) => HashTable k v -> IO ()
 resetTable table@(HashTable {keys, values, countRef}) = do
   -- reset to null entries
-  MV.set keys nullKey
-  MV.set values Value.NilV
+  MV.set keys (emptyKey table)
+  MV.set values (emptyValue table)
   writeIORef countRef 0
 
-copyTable :: HashTable -> IO HashTable
+copyTable :: (Key k, Value v) => HashTable k v -> IO (HashTable k v)
 copyTable source@(HashTable {capacityRef, keys, values, countRef}) = do
   cap <- readIORef capacityRef
   count <- readIORef countRef
@@ -155,48 +156,52 @@ copyTable source@(HashTable {capacityRef, keys, values, countRef}) = do
   MV.copy keys copiedKeys
   MV.copy values copiedValues
 
-  pure HashTable {capacityRef = copiedCap, countRef = copiedCount, keys = copiedKeys, values = copiedValues}
+  pure source {capacityRef = copiedCap, countRef = copiedCount, keys = copiedKeys, values = copiedValues}
 
 {-# INLINE getEntry #-}
-getEntry :: Int -> HashTable -> IO Entry
+getEntry :: (Key k, Value v) => Int -> HashTable k v -> IO (Entry k v)
 getEntry idx table@(HashTable {keys, values}) = do
   k <- MV.read keys idx
   v <- MV.read values idx
   pure (k, v)
 
 {-# INLINE writeEntryAtIdx #-}
-writeEntryAtIdx :: Int -> Entry -> HashTable -> IO ()
+writeEntryAtIdx :: (Key k, Value v) => Int -> Entry k v -> HashTable k v -> IO ()
 writeEntryAtIdx idx (key, value) table@(HashTable {keys, values}) = do
   MV.write keys idx key
   MV.write values idx value
 
-findEntry :: Obj.StringRef -> HashTable -> IO (Int, Entry)
-findEntry key table@(HashTable {keys, values, countRef, capacityRef}) = do
+findEntry :: (Key k, Value v) => k -> HashTable k v -> IO (Int, Entry k v)
+findEntry key table@(HashTable {keys, values, countRef, capacityRef, customKeyEq}) = do
   capacity <- readIORef capacityRef
   loadF <- loadFactor table
 
   when (loadF > maxLoadFactor) $ do
     error "HashTable overflow" -- this should never happen and indicates a bug with the implementation
-  let index = Obj.peekHash key `mod` capacity
+  let index = hash key `mod` capacity
 
-  probe capacity table index Nothing
+  let keyEq = case customKeyEq of
+        Nothing -> (==)
+        Just f -> f
+
+  probe capacity table key index Nothing keyEq
   where
     nextIdx !idx !cap = (idx + 1) `mod` cap
 
-    probe :: Int -> HashTable -> Int -> Maybe (Int, Entry) -> IO (Int, Entry)
-    probe !cap !table !idx !tombstone = do
+    probe :: (Key k, Value v) => Int -> HashTable k v -> k -> Int -> Maybe (Int, Entry k v) -> (k -> k -> Bool) -> IO (Int, Entry k v)
+    probe !cap !table !key !idx !tombstone keyEq = do
       !entry <- getEntry idx table
 
       case entry of
         _ -- if current entry is the first tombstone to be found we store the tombstone and probe forward
-          | isTombstoneEntry entry && isNothing tombstone ->
-              probe cap table (nextIdx idx cap) (Just (idx, entry))
+          | isTombstoneEntry entry table && isNothing tombstone ->
+              probe cap table key (nextIdx idx cap) (Just (idx, entry)) keyEq
         -- if we reached and empty entry we check if we had prev found a tombstone then we return it else the entry
         -- this helps reuse the tombstone for inserts without breaking the probe chain
-        _ | isEmptyEntry entry -> case tombstone of
+        _ | isEmptyEntry entry table -> case tombstone of
           Just t -> pure t
           _ -> pure (idx, entry)
         -- if we found the key we return the entry
-        _ | entryKey entry == key -> pure (idx, entry)
+        _ | keyEq (entryKey entry) key -> pure (idx, entry)
         -- otherwise we have a collision with filled entry and we probe forward
-        _ -> probe cap table (nextIdx idx cap) tombstone
+        _ -> probe cap table key (nextIdx idx cap) tombstone keyEq
