@@ -72,7 +72,7 @@ operatorInfo Led tokenType = case tokenType of
   _ -> OperatorInfo {opCode = [], bindingpower = precNone, run = runUnknown}
   where
     runInfix = binaryOperator Led
-    runUnknown _ = error $ "token " ++ show tokenType ++ " cant be used as an infix operator"
+    runUnknown Lexer.Token {Lexer.line} = pushError (syntaxError line $ "token " ++ show tokenType ++ " cant be used as an infix operator")
 operatorInfo Nud tokenType = case tokenType of
   Lexer.Minus -> OperatorInfo {opCode = [C.OpNegate], run = runPrefix, bindingpower = precPrefix}
   Lexer.Bang -> OperatorInfo {opCode = [C.OpNot], run = runPrefix, bindingpower = precPrefix}
@@ -85,7 +85,7 @@ operatorInfo Nud tokenType = case tokenType of
   _ -> OperatorInfo {opCode = [], bindingpower = precNone, run = runUnknown}
   where
     runPrefix = binaryOperator Nud
-    runUnknown _ = error $ "token " ++ show tokenType ++ " cant be used as a prefix operator"
+    runUnknown Lexer.Token {Lexer.line} = pushError (syntaxError line $ "token " ++ show tokenType ++ " cant be used as a prefix operator")
 
 -------------------------------------------------
 
@@ -109,25 +109,11 @@ binaryOperator tokenPos token@(Lexer.Token {tokenType, Lexer.line}) = do
 
 -- -- Helpers
 
-operatorPosSyntaxError :: TokenPos -> Lexer.Token -> String
-operatorPosSyntaxError tokenPos (Lexer.Token {Lexer.tokenType, Lexer.line}) =
-  "SyntaxError: at line [" ++ (show line) ++ "] Cant use " ++ (show tokenType) ++ posMsg
-  where
-    posMsg = case tokenPos of
-      Nud -> " at the start of expression"
-      Led -> " after an expression"
-
 syntaxError :: Int -> String -> String
 syntaxError line msg =
   "SyntaxError:  " ++ lineMsg ++ msg
   where
     lineMsg = if line == 0 then "at the end " else ("at line [" ++ (show line) ++ "] ")
-
-dispatch :: (Lexer.Token -> String) -> Map.Map Lexer.TokenType RunToken -> RunToken
-dispatch errMsg table token@(Lexer.Token {tokenType, Lexer.line}) = do
-  case Map.lookup tokenType table of
-    Just f -> f token
-    Nothing -> pushError $ errMsg token
 
 consume :: Lexer.TokenType -> String -> Parser (Maybe SyntaxError)
 consume tokenType msg = do

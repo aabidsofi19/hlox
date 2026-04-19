@@ -51,6 +51,9 @@ common warnings
     ghc-options: -Wall
 
 executable hlox
+
+    ghc-options: -O2 -funbox-strict-fields -fspecialise -flate-specialise
+
     -- Import common warning flags.
     import:           warnings
 
@@ -67,8 +70,11 @@ executable hlox
     build-depends:
         base ^>=4.19.2.0,
         vector ^>=0.13.2.0,
+        mtl,
         containers,
         random,
+        bytestring,
+        text,
         deepseq ^>=1.5.1.0,
         array ^>=0.5.8.0
 
@@ -85,14 +91,17 @@ executable hlox
       TupleSections
       DeriveGeneric
       DeriveAnyClass
+      BangPatterns
       OverloadedStrings
 
     other-modules:
       ChunkBuilder
       StorableHelper
+      HashTable
       Chunks
       Debug
       Lexer
+      Object
       Parser
       Value
       Vm
