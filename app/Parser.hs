@@ -2,7 +2,10 @@ module Parser where
 
 import qualified ChunkBuilder as CB
 import qualified Chunks as C
+import Control.Monad (when)
+import Control.Monad.State
 import qualified Data.Map as Map
+import Lexer (Token)
 import qualified Lexer
 import Object (Heap, newStringObj)
 import StorableHelper (parseDouble)
@@ -16,68 +19,95 @@ type SyntaxErrors = [SyntaxError]
 
 type ParseResult = (CB.ChunkBuilder, Lexer.Tokens, SyntaxErrors)
 
+data ParserState_ = ParserState
+  { tokens :: Lexer.Tokens,
+    heap :: Heap,
+    chunkBuilder :: CB.ChunkBuilder,
+    errors :: SyntaxErrors
+  }
+
+type Parser = StateT ParserState_ IO
+
 -------------------------------------------------
 -- Operator Binding Powers (Pratt)
+precNone = (0, 0)
 
-bindingPower :: TokenPos -> Lexer.TokenType -> (Int, Int)
--- PREFIX
-bindingPower Nud Lexer.Minus = (0, 60)
--- INFIX
-bindingPower Led Lexer.Plus = (40, 41)
-bindingPower Led Lexer.Minus = (40, 41)
-bindingPower Led Lexer.Asterisk = (50, 51)
-bindingPower Led Lexer.Slash = (50, 51)
--- POSTFIX
-bindingPower Led Lexer.Bang = (70, 70)
-bindingPower _ _ = (0, 0)
+precOr = (10, 11)
+
+precAnd = (20, 21)
+
+precEquality = (30, 31)
+
+precCompare = (40, 41)
+
+precTerm = (50, 51)
+
+precFactor = (60, 61)
+
+precPrefix = (0, 70)
+
+precPostfix = (80, 0)
+
+data OperatorInfo = OperatorInfo
+  { opCode :: [C.OpCode],
+    run :: RunToken,
+    bindingpower :: (Int, Int)
+  }
+
+operatorInfo :: TokenPos -> Lexer.TokenType -> OperatorInfo
+operatorInfo Led tokenType = case tokenType of
+  Lexer.Plus -> OperatorInfo {opCode = [C.OpAdd], run = runInfix, bindingpower = precTerm}
+  Lexer.Minus -> OperatorInfo {opCode = [C.OpSubtract], run = runInfix, bindingpower = precTerm}
+  Lexer.Asterisk -> OperatorInfo {opCode = [C.OpMultiply], run = runInfix, bindingpower = precFactor}
+  Lexer.Slash -> OperatorInfo {opCode = [C.OpDivide], run = runInfix, bindingpower = precFactor}
+  Lexer.Greater -> OperatorInfo {opCode = [C.OpGreater], run = runInfix, bindingpower = precCompare}
+  Lexer.GreaterEqual -> OperatorInfo {opCode = [C.OpGreaterEqual], run = runInfix, bindingpower = precCompare}
+  Lexer.Less -> OperatorInfo {opCode = [C.OpLess], run = runInfix, bindingpower = precCompare}
+  Lexer.LessEqual -> OperatorInfo {opCode = [C.OpLessEqual], run = runInfix, bindingpower = precCompare}
+  Lexer.DoubleEqual -> OperatorInfo {opCode = [C.OpEqual], run = runInfix, bindingpower = precEquality}
+  Lexer.BangEqual -> OperatorInfo {opCode = [C.OpEqual, C.OpNot], run = runInfix, bindingpower = precEquality}
+  Lexer.And -> OperatorInfo {opCode = [C.OpAnd], run = runInfix, bindingpower = precAnd}
+  Lexer.Or -> OperatorInfo {opCode = [C.OpOr], run = runInfix, bindingpower = precOr}
+  Lexer.Bang -> OperatorInfo {opCode = [C.OpFactorial], run = factorial, bindingpower = precPostfix}
+  _ -> OperatorInfo {opCode = [], bindingpower = precNone, run = runUnknown}
+  where
+    runInfix = binaryOperator Led
+    runUnknown _ = error $ "token " ++ show tokenType ++ " cant be used as an infix operator"
+operatorInfo Nud tokenType = case tokenType of
+  Lexer.Minus -> OperatorInfo {opCode = [C.OpNegate], run = runPrefix, bindingpower = precPrefix}
+  Lexer.Bang -> OperatorInfo {opCode = [C.OpNot], run = runPrefix, bindingpower = precPrefix}
+  Lexer.LeftParen -> OperatorInfo {opCode = [], run = grouping, bindingpower = precNone}
+  Lexer.StringLiteral -> OperatorInfo {opCode = [], run = stringLiteral, bindingpower = precNone}
+  Lexer.NumberLiteral -> OperatorInfo {opCode = [], run = numberLiteral, bindingpower = precNone}
+  Lexer.TRUE -> OperatorInfo {opCode = [], run = constant (V.BoolV True), bindingpower = precNone}
+  Lexer.FALSE -> OperatorInfo {opCode = [], run = constant (V.BoolV False), bindingpower = precNone}
+  Lexer.Nil -> OperatorInfo {opCode = [], run = constant V.NilV, bindingpower = precNone}
+  _ -> OperatorInfo {opCode = [], bindingpower = precNone, run = runUnknown}
+  where
+    runPrefix = binaryOperator Nud
+    runUnknown _ = error $ "token " ++ show tokenType ++ " cant be used as a prefix operator"
 
 -------------------------------------------------
--- Token → Opcode
-
-tokenToOpCode :: TokenPos -> Lexer.TokenType -> [C.OpCode]
-tokenToOpCode Led tokenType = case tokenType of
-  Lexer.Plus -> [C.OpAdd]
-  Lexer.Minus -> [C.OpSubtract]
-  Lexer.Asterisk -> [C.OpMultiply]
-  Lexer.Slash -> [C.OpDivide]
-  Lexer.Greater -> [C.OpGreater]
-  Lexer.GreaterEqual -> [C.OpGreaterEqual]
-  Lexer.Less -> [C.OpLess]
-  Lexer.LessEqual -> [C.OpLessEqual]
-  Lexer.DoubleEqual -> [C.OpEqual]
-  Lexer.BangEqual -> [C.OpEqual, C.OpNot]
-  Lexer.And -> [C.OpAnd]
-  Lexer.Or -> [C.OpOr]
-  _ -> error $ "token " ++ show tokenType ++ "cant be used as an operator"
-tokenToOpCode Nud tokenType = case tokenType of
-  Lexer.Minus -> [C.OpNegate]
-  Lexer.Bang -> [C.OpNot]
-  _ -> error $ "token " ++ show tokenType ++ "cant be used as a prefix operator"
 
 -------------------------------------------------
 -- Token semantic functions (emit bytecode)
 
-type RunToken =
-  Heap ->
-  Lexer.Token ->
-  Lexer.Tokens ->
-  CB.ChunkBuilder ->
-  IO ParseResult
+type RunToken = Lexer.Token -> Parser ()
+
+writeOps :: [C.OpCode] -> Int -> Parser ()
+writeOps [] _ = pure ()
+writeOps (op : ops) line = do
+  cb <- getCB
+  putCB $ CB.writeOpCode op line cb
+  writeOps ops line
 
 binaryOperator :: TokenPos -> RunToken
-binaryOperator tokenPos heap (Lexer.Token {Lexer.tokenType, Lexer.line}) tokens cb = do
-  (operandCb, rTokens, errs) <- parseExpr heap tokens (snd $ bindingPower tokenPos tokenType) [] cb
-  let cb' = writeOps (tokenToOpCode tokenPos tokenType) operandCb
-  pure (cb', rTokens, errs)
-  where
-    writeOps :: [C.OpCode] -> CB.ChunkBuilder -> CB.ChunkBuilder
-    writeOps [] cb' = cb'
-    writeOps (op : ops) cb' =
-      let cb'' = CB.writeOpCode op line cb'
-       in writeOps ops cb''
+binaryOperator tokenPos token@(Lexer.Token {tokenType, Lexer.line}) = do
+  let OperatorInfo {bindingpower = (_, rightBp), opCode} = operatorInfo tokenPos tokenType
+  parseExpr rightBp
+  writeOps opCode line
 
--------------------------------------------------
--- Helpers
+-- -- Helpers
 
 operatorPosSyntaxError :: TokenPos -> Lexer.Token -> String
 operatorPosSyntaxError tokenPos (Lexer.Token {Lexer.tokenType, Lexer.line}) =
@@ -94,123 +124,117 @@ syntaxError line msg =
     lineMsg = if line == 0 then "at the end " else ("at line [" ++ (show line) ++ "] ")
 
 dispatch :: (Lexer.Token -> String) -> Map.Map Lexer.TokenType RunToken -> RunToken
-dispatch errMsg table heap token@(Lexer.Token {Lexer.tokenType}) tokens cb =
+dispatch errMsg table token@(Lexer.Token {tokenType, Lexer.line}) = do
   case Map.lookup tokenType table of
-    Just f -> f heap token tokens cb
-    -- Nothing -> error $ errMsg ++ show tokenType ++ ">"
-    Nothing -> pure (cb, tokens, [errMsg token])
+    Just f -> f token
+    Nothing -> pushError $ errMsg token
 
-consume :: Lexer.TokenType -> String -> Lexer.Tokens -> Either SyntaxError Lexer.Tokens
-consume tokenType msg tokens = case tokens of
-  (token : rest) | Lexer.tokenType token == tokenType -> Right rest
-  [] -> Left (syntaxError 0 msg)
-  (token : _) -> Left (syntaxError (Lexer.line token) msg)
+consume :: Lexer.TokenType -> String -> Parser (Maybe SyntaxError)
+consume tokenType msg = do
+  next@(Lexer.Token {Lexer.tokenType = nextTokenType, Lexer.line}) <- peek
+  if nextTokenType == tokenType
+    then do
+      advance
+      pure Nothing
+    else pure (Just $ syntaxError line msg)
 
--------------------------------------------------
--- NUD handlers
-
+-- -- NUD handlers
 grouping :: RunToken
-grouping heap _ tokens cb = do
-  (cb', tokens', errs') <- parseExpr heap tokens 0 [] cb
-  let tokensRes = consume Lexer.RightParen "Expect ')' after grouping." tokens'
-  pure $ case tokensRes of
-    Right tokens'' -> (cb', tokens'', errs')
-    Left msg -> (cb', tokens', msg : errs')
+grouping _ = do
+  parseExpr 0 -- again start we 0 as min bp
+  hadErr <- consume Lexer.RightParen "Expect ')' after grouping."
+  case hadErr of
+    Nothing -> pure ()
+    Just err -> pushError err
 
 stringLiteral :: RunToken
-stringLiteral heap (Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.StringLiteral, Lexer.line}) tokens cb = do
+stringLiteral (Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.StringLiteral, Lexer.line}) = do
+  heap <- getHeap
   let stringObj = newStringObj heap lexeme
   let value = V.toValue stringObj
-  pure (CB.writeConstant value line cb, tokens, [])
-stringLiteral _ token tokens cb = pure (cb, tokens, ["Cant convert token " ++ show token ++ " to string"])
+  emitConstant (V.toValue stringObj) line
 
 numberLiteral :: RunToken
-numberLiteral heap (Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.NumberLiteral, Lexer.line}) tokens cb = case parseDouble lexeme of
-  Just v -> do
-    let value = V.DoubleV v
-    pure (CB.writeConstant value line cb, tokens, [])
-  Nothing -> pure (cb, tokens, ["Failed to parse number literal"])
-numberLiteral _ token tokens cb = pure (cb, tokens, ["Cant convert token " ++ show token ++ " to number"])
+numberLiteral token@(Lexer.Token {tokenType, Lexer.line, Lexer.lexeme}) = do
+  case parseDouble lexeme of
+    Just v -> emitConstant (V.DoubleV v) line
+    Nothing -> pushError "Failed to parse number literal"
 
 constant :: V.Value -> RunToken
-constant value _ (Lexer.Token {Lexer.line}) tokens cb = pure (CB.writeConstant value line cb, tokens, [])
+constant value Lexer.Token {Lexer.line} = emitConstant value line
 
--------------------------------------------------
--- LED handlers
-
+-- -- LED handlers
 factorial :: RunToken
-factorial _ token tokens cb =
-  let cb' = CB.writeOpCode C.OpFactorial (Lexer.line token) cb
-   in pure (cb', tokens, [])
+factorial token =
+  writeOps [C.OpFactorial] (Lexer.line token)
 
--------------------------------------------------
--- Pratt tables
+runToken :: TokenPos -> RunToken
+runToken tokenPos token@(Lexer.Token {Lexer.tokenType}) = do
+  let OperatorInfo {run} = operatorInfo tokenPos tokenType
+  run token
 
-ledMap :: Map.Map Lexer.TokenType RunToken
-ledMap =
-  Map.fromList
-    [ (Lexer.Plus, binaryOperator Led),
-      (Lexer.Minus, binaryOperator Led),
-      (Lexer.Asterisk, binaryOperator Led),
-      (Lexer.Slash, binaryOperator Led),
-      (Lexer.Greater, binaryOperator Led),
-      (Lexer.GreaterEqual, binaryOperator Led),
-      (Lexer.Less, binaryOperator Led),
-      (Lexer.LessEqual, binaryOperator Led),
-      (Lexer.DoubleEqual, binaryOperator Led),
-      (Lexer.BangEqual, binaryOperator Led),
-      (Lexer.Bang, factorial)
-    ]
+peek :: Parser Lexer.Token
+peek = gets $ head . tokens
 
-nudMap :: Map.Map Lexer.TokenType RunToken
-nudMap =
-  Map.fromList
-    [ (Lexer.Minus, binaryOperator Nud),
-      (Lexer.Bang, binaryOperator Nud),
-      (Lexer.LeftParen, grouping),
-      (Lexer.StringLiteral, stringLiteral),
-      (Lexer.NumberLiteral, numberLiteral),
-      (Lexer.TRUE, constant (V.BoolV True)),
-      (Lexer.FALSE, constant (V.BoolV False)),
-      (Lexer.Nil, constant V.NilV)
-    ]
+getCB :: Parser CB.ChunkBuilder
+getCB = gets chunkBuilder
 
-runTokenNud :: RunToken
-runTokenNud = dispatch (operatorPosSyntaxError Nud) nudMap
+getHeap :: Parser Object.Heap
+getHeap = gets heap
 
-runTokenLed :: RunToken
-runTokenLed = dispatch (operatorPosSyntaxError Led) ledMap
+putCB :: CB.ChunkBuilder -> Parser ()
+putCB cb = do
+  st <- get
+  put st {chunkBuilder = cb}
 
-hasLed :: Lexer.TokenType -> Bool
-hasLed = (`Map.member` ledMap)
+emitConstant :: V.Value -> Int -> Parser ()
+emitConstant value line = do
+  cb <- getCB
+  putCB $ CB.writeConstant value line cb
 
--------------------------------------------------
--- Parse entry
+advance :: Parser Lexer.Token
+advance = do
+  state <- get
+  let (current : remaining) = tokens state
+  put state {tokens = remaining}
+  pure current
+
+pushError :: SyntaxError -> Parser ()
+pushError err = do
+  st <- get
+  put st {errors = err : errors st}
 
 parse :: Lexer.Tokens -> Heap -> IO (SyntaxErrors, C.Chunk)
 parse tokens heap = do
-  (cb, _, errs) <- parseExpr heap tokens 0 [] CB.initBuilder
+  let parserState =
+        ParserState
+          { tokens = tokens,
+            heap = heap,
+            errors = [],
+            chunkBuilder = CB.initBuilder
+          }
+
+  (_, finalState) <- runStateT (parseExpr 0) parserState
+  let cb = chunkBuilder finalState
+  let errs = errors finalState
   let chunk = CB.buildChunk $ CB.writeOpCode C.OpReturn 0 cb
   pure (errs, chunk)
 
--------------------------------------------------
--- Pratt parser loop
-
-parseExpr :: Heap -> Lexer.Tokens -> Int -> SyntaxErrors -> CB.ChunkBuilder -> IO ParseResult
-parseExpr _ [] _ errs cb = pure (cb, [], errs)
-parseExpr heap (current : tokens) minBp errs cb = do
-  (cb', tokens', errs') <- runTokenNud heap current tokens cb
-  loop tokens' (errs ++ errs') cb'
+-- -- Pratt parser loop
+parseExpr :: Int -> Parser ()
+parseExpr minBp = do
+  lhs <- advance
+  runToken Nud lhs
+  loopRhs
   where
-    loop :: Lexer.Tokens -> SyntaxErrors -> CB.ChunkBuilder -> IO ParseResult
-    loop tokens errs cb =
-      case tokens of
-        [] -> pure (cb, [], errs)
-        (op : rest)
-          | not (hasLed (Lexer.tokenType op)) ->
-              pure (cb, tokens, errs)
-          | fst (bindingPower Led (Lexer.tokenType op)) < minBp ->
-              pure (cb, tokens, errs)
-          | otherwise -> do
-              (cb', tokens', errs') <- runTokenLed heap op rest cb
-              loop tokens' (errs ++ errs') cb'
+    loopRhs :: Parser ()
+    loopRhs = do
+      op@(Lexer.Token {Lexer.tokenType}) <- peek
+      let OperatorInfo {bindingpower = (leftBp, rightBp), run} = operatorInfo Led tokenType
+      case tokenType of
+        Lexer.Eof -> pure () -- break at end
+        tokenType | leftBp < minBp || leftBp == 0 -> pure ()
+        tokenType -> do
+          advance -- we only peeked before
+          run op
+          loopRhs
