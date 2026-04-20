@@ -256,10 +256,11 @@ parsePrint = do
 -- eg to a call a function or evaluate and assignment for its sideeffects
 parseExpressionStatement :: Parser ()
 parseExpressionStatement = do
+  line <- getCurrentLine
   parseExpr 0
   hadErr <- consume Lexer.Semicolon "Expect ; after an expression statement."
   case hadErr of
-    Nothing -> pure ()
+    Nothing -> writeOps [C.OpPop] line
     Just err -> pushError err
 
 -- -- Pratt parser loop

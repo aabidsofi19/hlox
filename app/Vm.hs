@@ -130,6 +130,11 @@ printInstruction vm = do
   Value.printValue value
   pure InterpretOk
 
+popInstruction :: RunInstruction
+popInstruction vm = do
+  popStack vm
+  pure InterpretOk
+
 runInstruction :: C.OpCode -> Vm -> IO InterpreterResult
 runInstruction op vm = case op of
   C.OpReturn -> returnInstruction vm
@@ -139,6 +144,7 @@ runInstruction op vm = case op of
   op | C.isBinaryOp op -> binaryInstruction op vm
   C.OpNot -> unaryInstruction op vm
   C.OpPrint -> printInstruction vm
+  C.OpPop -> popInstruction vm
   _ -> do
     putStrLn $ "Unknown op " ++ show op
     pure InterpretOk
