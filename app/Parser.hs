@@ -240,9 +240,7 @@ parseStatement = do
   matchesPrint <- match Lexer.Print
   if matchesPrint
     then parsePrint
-    else do
-      advance
-      pushError "Failed to match statement"
+    else parseExpressionStatement
 
 -- print is already consumed by match
 parsePrint :: Parser ()
@@ -252,6 +250,16 @@ parsePrint = do
   hadErr <- consume Lexer.Semicolon "Expect ; after a print statement."
   case hadErr of
     Nothing -> writeOps [C.OpPrint] line
+    Just err -> pushError err
+
+-- used when writing an expression in context where a statement is neeeded
+-- eg to a call a function or evaluate and assignment for its sideeffects
+parseExpressionStatement :: Parser ()
+parseExpressionStatement = do
+  parseExpr 0
+  hadErr <- consume Lexer.Semicolon "Expect ; after an expression statement."
+  case hadErr of
+    Nothing -> pure ()
     Just err -> pushError err
 
 -- -- Pratt parser loop
