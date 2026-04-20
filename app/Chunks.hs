@@ -13,6 +13,7 @@ type Byte = Word8
 -- OPCODES
 data OpCode
   = OpReturn
+  | OpPrint
   | OpConstant
   | OpNegate
   | OpAdd

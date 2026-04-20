@@ -61,10 +61,8 @@ run :: Vm -> IO InterpreterResult
 run vm = do
   ip <- readIORef (ipRef vm)
   op <- readOpCode vm
-  -- top <- readIORef (stackTop vm)
 
-  -- Debug.debug $ Debug.debugStack (stack vm) (top - 1)
-  -- Debug.debug $ Debug.disassembleInstruction (chunk vm) ip
+  Debug.debug $ Debug.disassembleInstruction (chunk vm) ip
 
   res <- runInstruction op vm
   case res of
@@ -124,11 +122,13 @@ factorialInstruction vm = do
 
 returnInstruction :: RunInstruction
 returnInstruction vm = do
-  val <- popStack vm
-  putStr $ "Return: "
-  Value.printValue val
-  putStrLn ""
   pure InterpretDone
+
+printInstruction :: RunInstruction
+printInstruction vm = do
+  value <- popStack vm
+  Value.printValue value
+  pure InterpretOk
 
 runInstruction :: C.OpCode -> Vm -> IO InterpreterResult
 runInstruction op vm = case op of
@@ -138,13 +138,14 @@ runInstruction op vm = case op of
   C.OpFactorial -> factorialInstruction vm
   op | C.isBinaryOp op -> binaryInstruction op vm
   C.OpNot -> unaryInstruction op vm
+  C.OpPrint -> printInstruction vm
   _ -> do
-    putStrLn $ "Unknown op " ++ (show op)
+    putStrLn $ "Unknown op " ++ show op
     pure InterpretOk
 
 negateVal :: Value.Value -> Value.Value
 negateVal (Value.DoubleV v) = Value.DoubleV (-v)
-negateVal val = error $ typeError "Cant negate value of type" ++ (show val)
+negateVal val = error $ typeError "Cant negate value of type" ++ show val
 
 factorial :: Double -> Double
 factorial 0 = 1

@@ -2,7 +2,7 @@ module Parser where
 
 import qualified ChunkBuilder as CB
 import qualified Chunks as C
-import Control.Monad (when)
+import Control.Monad (unless, when)
 import Control.Monad.State
 import qualified Data.Map as Map
 import Lexer (Token)
@@ -113,7 +113,7 @@ syntaxError :: Int -> String -> String
 syntaxError line msg =
   "SyntaxError:  " ++ lineMsg ++ msg
   where
-    lineMsg = if line == 0 then "at the end " else ("at line [" ++ (show line) ++ "] ")
+    lineMsg = if line == 0 then "at the end " else "at line [" ++ show line ++ "] "
 
 consume :: Lexer.TokenType -> String -> Parser (Maybe SyntaxError)
 consume tokenType msg = do
@@ -159,8 +159,14 @@ runToken tokenPos token@(Lexer.Token {Lexer.tokenType}) = do
   let OperatorInfo {run} = operatorInfo tokenPos tokenType
   run token
 
+-- returns the next token in stream to be processed
 peek :: Parser Lexer.Token
 peek = gets $ head . tokens
+
+getCurrentLine :: Parser Int
+getCurrentLine = do
+  Lexer.Token {Lexer.line} <- peek
+  pure line
 
 getCB :: Parser CB.ChunkBuilder
 getCB = gets chunkBuilder
@@ -178,12 +184,24 @@ emitConstant value line = do
   cb <- getCB
   putCB $ CB.writeConstant value line cb
 
+-- returns the current token to process and advances the cursor to next
 advance :: Parser Lexer.Token
 advance = do
   state <- get
   let (current : remaining) = tokens state
   put state {tokens = remaining}
   pure current
+
+-- Checks if the next token in parser matches the tokenType and then advances and returns true else returns false
+match :: Lexer.TokenType -> Parser Bool
+match matchTokenType = do
+  Lexer.Token {Lexer.tokenType} <- peek
+  if tokenType == matchTokenType
+    then do
+      advance
+      pure True
+    else
+      pure False
 
 pushError :: SyntaxError -> Parser ()
 pushError err = do
@@ -200,11 +218,41 @@ parse tokens heap = do
             chunkBuilder = CB.initBuilder
           }
 
-  (_, finalState) <- runStateT (parseExpr 0) parserState
+  (_, finalState) <- runStateT parseProgram parserState
   let cb = chunkBuilder finalState
   let errs = errors finalState
   let chunk = CB.buildChunk $ CB.writeOpCode C.OpReturn 0 cb
   pure (errs, chunk)
+
+-- a program / script is a list of declarations
+parseProgram :: Parser ()
+parseProgram = do
+  next <- peek
+  unless (Lexer.tokenType next == Lexer.Eof) $ do
+    parseDeclaration
+    parseProgram
+
+parseDeclaration :: Parser ()
+parseDeclaration = parseStatement
+
+parseStatement :: Parser ()
+parseStatement = do
+  matchesPrint <- match Lexer.Print
+  if matchesPrint
+    then parsePrint
+    else do
+      advance
+      pushError "Failed to match statement"
+
+-- print is already consumed by match
+parsePrint :: Parser ()
+parsePrint = do
+  line <- getCurrentLine
+  parseExpr 0
+  hadErr <- consume Lexer.Semicolon "Expect ; after a print statement."
+  case hadErr of
+    Nothing -> writeOps [C.OpPrint] line
+    Just err -> pushError err
 
 -- -- Pratt parser loop
 parseExpr :: Int -> Parser ()
