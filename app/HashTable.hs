@@ -21,7 +21,7 @@ maxLoadFactor = 0.75
 
 type KeyEq k = (k -> k -> Bool)
 
-type HashFn k = (k -> Int)
+type HashFn k = (k -> IO Int)
 
 -- A hashtable doesnt own its entries
 data HashTable k v = HashTable
@@ -177,7 +177,9 @@ writeEntryAtIdx idx (key, value) table@(HashTable {keys, values}) = do
   MV.write values idx value
 
 findEntry :: (Key k, Value v) => k -> HashTable k v -> IO (Int, Entry k v)
-findEntry key table = findEntry_ key (hash key) (==) table
+findEntry key table = do
+  h <- hash key
+  findEntry_ key (h) (\a b -> pure $ a == b) table
 
 -- capacity <- readIORef capacityRef
 -- loadF <- loadFactor table
@@ -212,7 +214,7 @@ findEntry key table = findEntry_ key (hash key) (==) table
 --       -- otherwise we have a collision with filled entry and we probe forward
 --       _ -> probe cap table key (nextIdx idx cap) tombstone keyEq
 
-findEntry_ :: (Key k, Value v, Storable a, Eq a) => a -> Int -> (a -> k -> Bool) -> HashTable k v -> IO (Int, Entry k v)
+findEntry_ :: (Key k, Value v, Storable a, Eq a) => a -> Int -> (a -> k -> IO Bool) -> HashTable k v -> IO (Int, Entry k v)
 findEntry_ needle hash keyEq table@(HashTable {keys, values, countRef, capacityRef}) = do
   capacity <- readIORef capacityRef
   loadF <- loadFactor table
@@ -233,10 +235,13 @@ findEntry_ needle hash keyEq table@(HashTable {keys, values, countRef, capacityR
           _ | isEmptyEntry entry table -> case tombstone of
             Just t -> pure t
             _ -> pure (idx, entry)
-          -- if we found the key we return the entry
-          _ | keyEq needle $ entryKey entry -> pure (idx, entry)
-          -- otherwise we have a collision with filled entry and we probe forward
-          _ -> probe cap table needle (nextIdx idx cap) tombstone
+          _ -> do
+            -- if we found the key we return the entry
+            -- otherwise we have a collision with filled entry and we probe forward
+            keyIsEqual <- keyEq needle $ entryKey entry
+            if keyIsEqual
+              then pure (idx, entry)
+              else probe cap table needle (nextIdx idx cap) tombstone
 
   probe capacity table needle index Nothing
   where

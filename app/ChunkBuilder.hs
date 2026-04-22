@@ -1,9 +1,11 @@
 {-# LANGUAGE BangPatterns #-}
-{-# LANGUAGE OverloadedRecordDot #-}
 
 module ChunkBuilder where
 
+import Chunks (Chunk)
 import qualified Chunks
+import qualified Chunks as C
+import qualified Chunks as Chunsk
 import Data.Array as A
 import Data.Array.Unboxed as UA
 import Data.Function ((&))
@@ -39,11 +41,20 @@ writeOpCode :: Chunks.OpCode -> Chunks.LineNo -> ChunkBuilder -> ChunkBuilder
 writeOpCode opcode line builder =
   writeByte (Chunks.opcodeToByte opcode) line builder
 
+writeBytes :: Chunks.OpCode -> Chunks.Byte -> Chunks.LineNo -> ChunkBuilder -> ChunkBuilder
+writeBytes opcode byte lineno cb =
+  writeOpCode opcode lineno cb
+    & writeByte byte lineno
+
+-- special intruction helpers
+
 writeConstant :: Value.Value -> Chunks.LineNo -> ChunkBuilder -> ChunkBuilder
 writeConstant value line builder =
-  writeOpCode Chunks.OpConstant line builder
-    & addConstant value
-    & (\(b, idx) -> writeByte (fromIntegral idx) line b)
+  addConstant value builder
+    & (\(b, idx) -> writeBytes C.OpConstant (fromIntegral idx) line b)
+
+writeDefineGlobalIdentifier :: Chunks.ConstantIndex -> Chunks.LineNo -> ChunkBuilder -> ChunkBuilder
+writeDefineGlobalIdentifier cIndx = writeBytes Chunks.OpDefineGlobal (fromIntegral cIndx)
 
 -- freeze when done compiling
 buildChunk :: ChunkBuilder -> Chunks.Chunk

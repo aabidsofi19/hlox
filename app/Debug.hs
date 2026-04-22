@@ -35,7 +35,7 @@ type DisassembleInstruction = C.Chunk -> Int -> OpCode -> IO (Int)
 
 -- OpConstant
 disassembleConstantInstruction :: DisassembleInstruction
-disassembleConstantInstruction chunk@(C.Chunk {code, lineNumbers, constants}) offset op@(C.OpConstant) = do
+disassembleConstantInstruction chunk@(C.Chunk {code, lineNumbers, constants}) offset op = do
   let cIndex = code UA.! (offset + 1)
   let value = constants V.! (fromIntegral cIndex)
   (printf "%-16s   <%s>\n" (show op) (show value))
@@ -55,6 +55,8 @@ disassembleInstruction chunk@(C.Chunk {code, lineNumbers}) offset = do
 
   case opcode of
     C.OpConstant -> disassembleConstantInstruction chunk offset opcode
+    C.OpGetGlobal -> disassembleConstantInstruction chunk offset opcode
+    C.OpDefineGlobal -> disassembleConstantInstruction chunk offset opcode
     _ -> disassembleSimpleInstruction chunk offset opcode
 
 debugStack :: IA.IOArray Int Value.Value -> Int -> IO ()

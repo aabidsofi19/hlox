@@ -8,6 +8,9 @@ import Data.IORef
 import qualified Data.Vector.Storable.Mutable as MVS
 import qualified Debug
 import GHC.IO (unsafePerformIO)
+import GHC.Real (fromIntegral)
+import qualified GHC.Show as Obj
+import qualified HashTable as HT
 import qualified Object as Obj
 import qualified Value
 
@@ -19,6 +22,7 @@ data Vm = Vm
     ipRef :: IORef Int,
     stack :: MVS.IOVector Value.Value,
     stackTop :: IORef Int,
+    globals :: HT.HashTable Obj.StringRef Value.Value,
     heap :: Obj.Heap
   }
 
@@ -27,7 +31,8 @@ initVm chunk heap = do
   ipRef <- newIORef 0
   stackArr <- MVS.new maxStackSize
   top <- newIORef 0
-  pure $ Vm chunk ipRef stackArr top heap
+  globals <- HT.initTable 256 Obj.nullStringRef Value.NilV (Value.BoolV True)
+  pure $ Vm chunk ipRef stackArr top globals heap
 
 pushStack :: Value.Value -> Vm -> IO ()
 pushStack value vm = do
@@ -91,6 +96,28 @@ constantInstruction vm = do
   pushStack value vm
   pure InterpretOk
 
+getGlobalVariableInstruction :: RunInstruction
+getGlobalVariableInstruction vm@Vm {globals} = do
+  cIndx <- readByte vm
+  let (Value.ObjV identifier) = C.getConst (chunk vm) (fromIntegral cIndx)
+  val <- HT.tableGet (Obj.unsafeToStringRef identifier) globals
+
+  case val of
+    Nothing -> do
+      lexeme <- Obj.showObj identifier
+      error $ "Undefined variable " ++ lexeme
+    Just (_, value) -> do
+      pushStack value vm
+  pure InterpretOk
+
+defineGlobalIdentifierInstruction :: RunInstruction
+defineGlobalIdentifierInstruction vm@(Vm {globals}) = do
+  cIndx <- readByte vm
+  let (Value.ObjV identifier) = C.getConst (chunk vm) (fromIntegral cIndx)
+  value <- popStack vm
+  HT.tableSet (Obj.unsafeToStringRef identifier) value globals
+  pure InterpretOk
+
 binaryInstruction :: C.OpCode -> RunInstruction
 binaryInstruction opcode vm = do
   right <- popStack vm
@@ -145,6 +172,8 @@ runInstruction op vm = case op of
   C.OpNot -> unaryInstruction op vm
   C.OpPrint -> printInstruction vm
   C.OpPop -> popInstruction vm
+  C.OpDefineGlobal -> defineGlobalIdentifierInstruction vm
+  C.OpGetGlobal -> getGlobalVariableInstruction vm
   _ -> do
     putStrLn $ "Unknown op " ++ show op
     pure InterpretOk
@@ -173,16 +202,6 @@ binaryOp _ C.OpGreater (Value.DoubleV a) (Value.DoubleV b) = pure $ Value.BoolV 
 binaryOp _ C.OpLess (Value.DoubleV a) (Value.DoubleV b) = pure $ Value.BoolV (a < b)
 binaryOp _ C.OpLessEqual (Value.DoubleV a) (Value.DoubleV b) = pure $ Value.BoolV (a <= b)
 binaryOp _ C.OpGreaterEqual (Value.DoubleV a) (Value.DoubleV b) = pure $ Value.BoolV (a >= b)
--- Strings equality is value equality while other objects  are compared by reference ( strings are intened no need for this now)
--- binaryOp _ C.OpEqual (Value.ObjV objA) (Value.ObjV objB) = do
---   kindA <- Obj.peekObjType objA
---   kindB <- Obj.peekObjType objB
---   case (kindA, kindB) of
---     (Obj.StringK, Obj.StringK) -> do
---       let areEqual = Obj.stringEqls (Obj.unsafeToStringRef objA) (Obj.unsafeToStringRef objB)
---       pure $ Value.BoolV areEqual
---     _ -> error "Can only compare objects of same type"
-
 -- Addition for ObjRefs is only supported for strings and performs concatanation
 binaryOp vm C.OpAdd (Value.ObjV objA) (Value.ObjV objB) = do
   kindA <- Obj.peekObjType objA

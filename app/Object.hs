@@ -3,6 +3,7 @@
 
 module Object where
 
+import Data.Foldable (foldlM)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.Proxy (Proxy (Proxy))
 import Foreign
@@ -153,16 +154,16 @@ toVoidPtr = castPtr
 
 type Hash = Word32
 
-{-# NOINLINE newStringObj #-}
-newStringObj :: Heap -> String -> StringRef
-newStringObj heap string = unsafePerformIO $ do
+-- {-# NOINLINE newStringObj #-}
+newStringObj :: Heap -> String -> IO StringRef
+newStringObj heap string = do
   (chars, len) <- newCStringLen string
   takeString heap chars len
 
 -- takes ownership of the chars
 takeString :: Heap -> CString -> Int -> IO StringRef
 takeString heap chars len = do
-  let hash = hashString chars len
+  hash <- hashString chars len
   let hashInt = fromIntegral hash :: Int
 
   -- check if already interned
@@ -189,29 +190,38 @@ allocateString heap@(Heap {strings}) chars len hash = do
 
   pure strobj
 
-peekLength :: StringRef -> Int
-peekLength (ObjRef ptr) = unsafePerformIO $ ptr ->> lengthField
+peekLength :: StringRef -> IO Int
+peekLength (ObjRef ptr) = ptr ->> lengthField
 
-peekChars :: StringRef -> CString
-peekChars (ObjRef ptr) = unsafePerformIO $ ptr ->> charsField
+peekChars :: StringRef -> IO CString
+peekChars (ObjRef ptr) = ptr ->> charsField
 
-peekHash :: StringRef -> Int
-peekHash (ObjRef ptr) = unsafePerformIO $ ptr ->> hashField
+peekHash :: StringRef -> IO Int
+peekHash (ObjRef ptr) = ptr ->> hashField
 
 referenceEq :: ObjRef t -> ObjRef t -> Bool
 referenceEq (ObjRef a) (ObjRef b) = a == b
 
-stringValueEq :: StringRef -> StringRef -> Bool
-stringValueEq strA strB = stringValueEq_ (peekHash strA) (peekLength strA) (peekChars strA) strB
+stringValueEq :: StringRef -> StringRef -> IO Bool
+stringValueEq strA strB = do
+  hash <- peekHash strA
+  len <- peekLength strA
+  chars <- peekChars strA
+  stringValueEq_ hash len chars strB
 
-stringValueEq_ :: Int -> Int -> CString -> StringRef -> Bool
-stringValueEq_ !hash !len !chars !stringObj =
-  peekLength stringObj == len
-    && peekHash stringObj == hash
-    && cStringEqls len chars (peekChars stringObj)
+{-# NOINLINE stringValueEq_ #-}
+stringValueEq_ :: Int -> Int -> CString -> StringRef -> IO Bool
+stringValueEq_ !hash !len !chars !stringObj = do
+  hashB <- peekHash stringObj
+  lenB <- peekLength stringObj
+  charsB <- peekChars stringObj
 
-cStringEqls :: Int -> CString -> CString -> Bool
-cStringEqls len charsA charsB = unsafePerformIO $ do
+  if lenB == len && hashB == hash
+    then cStringEqls len chars charsB
+    else pure False
+
+cStringEqls :: Int -> CString -> CString -> IO Bool
+cStringEqls len charsA charsB = do
   cmp <- SH.c_memcmp charsA charsB $ fromIntegral len
   pure (cmp == 0)
 
@@ -232,20 +242,20 @@ stringConcat heap (ObjRef ptrA) (ObjRef ptrB) = unsafePerformIO $ do
   takeString heap chars newLen
 
 -- FNV-1a hash function ( fast , crytographically unsafe)
-hashString :: CString -> Int -> Hash
-hashString chars len = foldl hashChar (2166136261 :: Hash) [0 .. len]
+hashString :: CString -> Int -> IO Hash
+hashString chars len = foldlM hashChar (2166136261 :: Hash) [0 .. len]
   where
-    hashChar :: Hash -> Int -> Hash
-    hashChar hash idx = unsafePerformIO $ do
+    hashChar :: Hash -> Int -> IO Hash
+    hashChar hash idx = do
       -- safe because strings are immutable
       char <- peekByteOff chars idx :: IO CChar
       pure ((hash `xor` fromIntegral char) * 16777619)
 
 instance HashTable.Hash (ObjRef t) where
-  hash obj@(ObjRef ptr) = unsafePerformIO $ do
+  hash obj@(ObjRef ptr) = do
     objType <- peekObjType obj
     case objType of
-      StringK -> pure $ peekHash (ObjRef ptr)
+      StringK -> peekHash (ObjRef ptr)
       _ -> pure $ fromIntegral (ptrToWordPtr ptr)
 
 instance Eq (ObjRef t) where

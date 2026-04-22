@@ -35,6 +35,7 @@ run code =
     done <- case tokensRes of
       Left errs -> prettyPrintErrors "" errs
       Right tokens -> do
+        -- print tokens
         compileRes <- Parser.parse tokens heap
 
         case compileRes of
@@ -44,6 +45,9 @@ run code =
 
             let diff = fromIntegral (vmStartTime - startTime) / (1e9) -- in ms
             putStrLn $ "CPU time in Compilation: " ++ show diff ++ " ms"
+
+            disassembleChunk chunk "disassembled chunk"
+            putStrLn "Interpretting \n"
             result <- Vm.interpret chunk heap
 
             end <- getCPUTime

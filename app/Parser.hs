@@ -1,13 +1,16 @@
 module Parser where
 
 import qualified ChunkBuilder as CB
+import Chunks (OpCode (OpPrint))
 import qualified Chunks as C
 import Control.Monad (unless, when)
 import Control.Monad.State
+import Data.ByteString (cons)
 import qualified Data.Map as Map
+import Data.Maybe (fromMaybe)
 import Lexer (Token)
 import qualified Lexer
-import Object (Heap, newStringObj)
+import Object (Heap, ObjRef, StringRef, newStringObj)
 import StorableHelper (parseDouble)
 import qualified Value as V
 
@@ -21,9 +24,12 @@ type ParseResult = (CB.ChunkBuilder, Lexer.Tokens, SyntaxErrors)
 
 data ParserState_ = ParserState
   { tokens :: Lexer.Tokens,
+    previous :: Maybe Lexer.Token,
     heap :: Heap,
     chunkBuilder :: CB.ChunkBuilder,
-    errors :: SyntaxErrors
+    errors :: SyntaxErrors,
+    panicMode :: Bool -- if we run into an error during parsing , panicMode  is set to true to prevent cascading errors
+    -- till we can syncronise at the statement boundaries
   }
 
 type Parser = StateT ParserState_ IO
@@ -82,6 +88,7 @@ operatorInfo Nud tokenType = case tokenType of
   Lexer.TRUE -> OperatorInfo {opCode = [], run = constant (V.BoolV True), bindingpower = precNone}
   Lexer.FALSE -> OperatorInfo {opCode = [], run = constant (V.BoolV False), bindingpower = precNone}
   Lexer.Nil -> OperatorInfo {opCode = [], run = constant V.NilV, bindingpower = precNone}
+  Lexer.Identifier -> OperatorInfo {opCode = [], run = variable, bindingpower = precNone}
   _ -> OperatorInfo {opCode = [], bindingpower = precNone, run = runUnknown}
   where
     runPrefix = binaryOperator Nud
@@ -115,28 +122,29 @@ syntaxError line msg =
   where
     lineMsg = if line == 0 then "at the end " else "at line [" ++ show line ++ "] "
 
-consume :: Lexer.TokenType -> String -> Parser (Maybe SyntaxError)
+consume :: Lexer.TokenType -> String -> Parser (Lexer.Token)
 consume tokenType msg = do
   next@(Lexer.Token {Lexer.tokenType = nextTokenType, Lexer.line}) <- peek
   if nextTokenType == tokenType
     then do
       advance
-      pure Nothing
-    else pure (Just $ syntaxError line msg)
+      pure ()
+    else do
+      pushError $ syntaxError line msg
+
+  pure next
 
 -- -- NUD handlers
 grouping :: RunToken
 grouping _ = do
   parseExpr 0 -- again start we 0 as min bp
-  hadErr <- consume Lexer.RightParen "Expect ')' after grouping."
-  case hadErr of
-    Nothing -> pure ()
-    Just err -> pushError err
+  consume Lexer.RightParen "Expect ')' after grouping."
+  pure ()
 
 stringLiteral :: RunToken
 stringLiteral (Lexer.Token {Lexer.lexeme, Lexer.tokenType = Lexer.StringLiteral, Lexer.line}) = do
   heap <- getHeap
-  let stringObj = newStringObj heap lexeme
+  stringObj <- liftIO $ newStringObj heap lexeme
   let value = V.toValue stringObj
   emitConstant (V.toValue stringObj) line
 
@@ -149,6 +157,15 @@ numberLiteral token@(Lexer.Token {tokenType, Lexer.line, Lexer.lexeme}) = do
 constant :: V.Value -> RunToken
 constant value Lexer.Token {Lexer.line} = emitConstant value line
 
+variable :: RunToken
+variable token = namedVariable token
+
+namedVariable :: RunToken
+namedVariable token@Lexer.Token {Lexer.line} = do
+  cIndx <- emitIdentifierConstant token
+  writeOps [C.OpGetGlobal] line
+  emitByte $ fromIntegral cIndx
+
 -- -- LED handlers
 factorial :: RunToken
 factorial token =
@@ -158,10 +175,6 @@ runToken :: TokenPos -> RunToken
 runToken tokenPos token@(Lexer.Token {Lexer.tokenType}) = do
   let OperatorInfo {run} = operatorInfo tokenPos tokenType
   run token
-
--- returns the next token in stream to be processed
-peek :: Parser Lexer.Token
-peek = gets $ head . tokens
 
 getCurrentLine :: Parser Int
 getCurrentLine = do
@@ -184,13 +197,42 @@ emitConstant value line = do
   cb <- getCB
   putCB $ CB.writeConstant value line cb
 
+modifyCB :: (CB.ChunkBuilder -> CB.ChunkBuilder) -> Parser ()
+modifyCB f = do
+  cb <- getCB
+  let newCb = f cb
+  putCB newCb
+  pure ()
+
+modifyCB' :: (CB.ChunkBuilder -> (CB.ChunkBuilder, a)) -> Parser a
+modifyCB' f = do
+  cb <- getCB
+  let (newCb, r) = f cb
+  putCB newCb
+  pure r
+
+emitByte :: C.Byte -> Parser ()
+emitByte byte = do
+  linno <- getCurrentLine
+  modifyCB $ CB.writeByte byte linno
+
+-- returns the next token in stream to be processed
+peek :: Parser Lexer.Token
+peek = do
+  tkns <- gets tokens
+  case tkns of
+    x : _ -> pure x
+    [] -> error "peek: no tokens (lexer must append EOF)" -- ok invariant
+
 -- returns the current token to process and advances the cursor to next
 advance :: Parser Lexer.Token
 advance = do
   state <- get
-  let (current : remaining) = tokens state
-  put state {tokens = remaining}
-  pure current
+  case tokens state of
+    current : remaining -> do
+      put state {tokens = remaining, previous = Just current}
+      pure current
+    [] -> error "advance: no tokens (lexer must append EOF)" -- ok invariant
 
 -- Checks if the next token in parser matches the tokenType and then advances and returns true else returns false
 match :: Lexer.TokenType -> Parser Bool
@@ -206,7 +248,37 @@ match matchTokenType = do
 pushError :: SyntaxError -> Parser ()
 pushError err = do
   st <- get
-  put st {errors = err : errors st}
+  unless (panicMode st) $ do
+    -- only push new error if we are not already in panic mode
+    put st {errors = err : errors st, panicMode = True}
+
+syncTokens =
+  [ Lexer.Class,
+    Lexer.Fun,
+    Lexer.Var,
+    Lexer.For,
+    Lexer.If,
+    Lexer.While,
+    Lexer.Print,
+    Lexer.Return
+  ]
+
+recoverFromPanic :: Parser () -- at the statement boundaries we try to recover from panicMode  as continue parsing
+recoverFromPanic = do
+  st@(ParserState {panicMode}) <- get
+  when panicMode $ do
+    put st {panicMode = False}
+    recover
+  where
+    recover = do
+      next <- peek
+      prev <- gets (fmap Lexer.tokenType . previous)
+      unless (prev == Just Lexer.Semicolon) $ case Lexer.tokenType next of
+        Lexer.Eof -> pure ()
+        t | t `elem` syncTokens -> pure ()
+        _ -> do
+          advance
+          recover
 
 parse :: Lexer.Tokens -> Heap -> IO (SyntaxErrors, C.Chunk)
 parse tokens heap = do
@@ -215,6 +287,8 @@ parse tokens heap = do
           { tokens = tokens,
             heap = heap,
             errors = [],
+            panicMode = False,
+            previous = Nothing,
             chunkBuilder = CB.initBuilder
           }
 
@@ -233,7 +307,43 @@ parseProgram = do
     parseProgram
 
 parseDeclaration :: Parser ()
-parseDeclaration = parseStatement
+parseDeclaration = do
+  matchesVarDecl <- match Lexer.Var
+  if matchesVarDecl
+    then parseVariableDeclaration
+    else parseStatement
+
+  recoverFromPanic
+
+emitIdentifierConstant :: Lexer.Token -> Parser C.ConstantIndex
+emitIdentifierConstant (Lexer.Token {Lexer.lexeme}) = do
+  ParserState {heap, chunkBuilder} <- get
+  stringRef <- liftIO $ Object.newStringObj heap lexeme
+  let identifierValue = V.toValue stringRef
+  modifyCB' $ CB.addConstant identifierValue
+
+defineVariable :: C.ConstantIndex -> Parser ()
+defineVariable cIndx = do
+  line <- getCurrentLine
+  modifyCB $ CB.writeDefineGlobalIdentifier cIndx line
+
+parseVariableDeclaration :: Parser ()
+parseVariableDeclaration = do
+  heap <- getHeap
+  line <- getCurrentLine
+  identifier <- consume Lexer.Identifier "Expect variable name."
+  matchedAssignment <- match Lexer.Equal
+  if matchedAssignment
+    then parseExpr 0
+    else writeOps [C.OpNil] line
+
+  consume Lexer.Semicolon "Expect ; after variable declaration"
+  identifierCIndx <- emitIdentifierConstant identifier
+  defineVariable identifierCIndx
+
+  pure ()
+
+-- add identifier to constants
 
 parseStatement :: Parser ()
 parseStatement = do
@@ -247,10 +357,9 @@ parsePrint :: Parser ()
 parsePrint = do
   line <- getCurrentLine
   parseExpr 0
-  hadErr <- consume Lexer.Semicolon "Expect ; after a print statement."
-  case hadErr of
-    Nothing -> writeOps [C.OpPrint] line
-    Just err -> pushError err
+  consume Lexer.Semicolon "Expect ; after a print statement."
+  writeOps [C.OpPrint] line
+  pure ()
 
 -- used when writing an expression in context where a statement is neeeded
 -- eg to a call a function or evaluate and assignment for its sideeffects
@@ -258,10 +367,9 @@ parseExpressionStatement :: Parser ()
 parseExpressionStatement = do
   line <- getCurrentLine
   parseExpr 0
-  hadErr <- consume Lexer.Semicolon "Expect ; after an expression statement."
-  case hadErr of
-    Nothing -> writeOps [C.OpPop] line
-    Just err -> pushError err
+  consume Lexer.Semicolon "Expect ; after an expression statement."
+  writeOps [C.OpPop] line
+  pure ()
 
 -- -- Pratt parser loop
 parseExpr :: Int -> Parser ()

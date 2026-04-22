@@ -8,6 +8,8 @@ import qualified Value
 
 type LineNo = Int
 
+type ConstantIndex = Int
+
 type Byte = Word8
 
 -- OPCODES
@@ -15,7 +17,10 @@ data OpCode
   = OpReturn
   | OpPrint
   | OpPop
+  | OpNil -- produce a nil value
   | OpConstant
+  | OpDefineGlobal
+  | OpGetGlobal
   | OpNegate
   | OpAdd
   | OpSubtract
